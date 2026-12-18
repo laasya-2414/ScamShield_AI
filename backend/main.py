@@ -20,7 +20,10 @@ def load_local_env():
 load_local_env()
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
-from backend import ai
+try:
+ from backend import ai
+except ModuleNotFoundError:
+ import ai
 def _resolve_db_path()->Path:
  configured=os.getenv('DATABASE_PATH','').strip()
  tmp_db=Path(tempfile.gettempdir())/'scamshield.db'
@@ -265,9 +268,14 @@ def pdf(rid:str,authorization:Optional[str]=Header(None)):
  objs=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',f'<< /Length {len(stream_bytes)} >>\nstream\n{stream}\nendstream']; out='%PDF-1.4\n'; ofs=[0]
  for i,o in enumerate(objs,1): ofs.append(len(out.encode('ascii'))); out+=f'{i} 0 obj\n{o}\nendobj\n'
  xref=len(out.encode('ascii')); out+='xref\n0 6\n0000000000 65535 f \n'+''.join(f'{a:010d} 00000 n \n' for a in ofs[1:])+f'trailer << /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF'; return Response(out.encode('ascii'),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="scamshield-report.pdf"'})
+def _frontend_dir()->Path:
+ p=ROOT/'frontend'
+ if p.is_dir(): return p
+ cwd_p=Path.cwd()/'frontend'
+ return cwd_p if cwd_p.is_dir() else p
 @app.get('/',response_class=HTMLResponse)
-def index(): return (ROOT/'frontend'/'index.html').read_text(encoding='utf-8')
+def index(): return (_frontend_dir()/'index.html').read_text(encoding='utf-8')
 @app.get('/app.css')
-def css(): return Response((ROOT/'frontend'/'app.css').read_text(encoding='utf-8'),media_type='text/css')
+def css(): return Response((_frontend_dir()/'app.css').read_text(encoding='utf-8'),media_type='text/css')
 @app.get('/app.js')
-def js(): return Response((ROOT/'frontend'/'app.js').read_text(encoding='utf-8'),media_type='text/javascript')
+def js(): return Response((_frontend_dir()/'app.js').read_text(encoding='utf-8'),media_type='text/javascript')

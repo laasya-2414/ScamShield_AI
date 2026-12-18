@@ -3,13 +3,13 @@
   "framework": null,
   "functions": {
     "api/index.py": {
-      "includeFiles": "{backend/**,frontend/**}"
+      "includeFiles": "{backend,frontend}/**"
     }
   },
   "rewrites": [
     {
       "source": "/(.*)",
-      "destination": "/api/index"
+      "destination": "/api/index.py"
     }
   ]
 }

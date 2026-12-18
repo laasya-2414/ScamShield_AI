@@ -1,0 +1,8 @@
+.git
+.env
+.pytest_cache
+__pycache__
+node_modules
+tests
+backend/*.db
+backend/*.db-*

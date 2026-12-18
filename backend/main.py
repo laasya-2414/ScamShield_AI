@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, os, re, sqlite3, sys, uuid, hashlib, secrets, socket, ssl, urllib.parse
+import json, os, re, sqlite3, sys, tempfile, uuid, hashlib, secrets, socket, ssl, urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -21,15 +21,24 @@ load_local_env()
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
 from backend import ai
-DB=Path(os.getenv('DATABASE_PATH', ROOT/'backend'/'scamshield.db'))
+def _resolve_db_path()->Path:
+ configured=os.getenv('DATABASE_PATH','').strip()
+ tmp_db=Path(tempfile.gettempdir())/'scamshield.db'
+ if os.getenv('VERCEL'):
+  if not configured or not Path(configured).is_absolute():
+   return tmp_db
+  return Path(configured)
+ return Path(configured) if configured else (ROOT/'backend'/'scamshield.db')
+DB=_resolve_db_path()
 app=FastAPI(title='ScamShield_AI API',version='1.0.0')
-app.add_middleware(CORSMiddleware,allow_origins=[os.getenv('FRONTEND_ORIGIN','http://localhost:8000')],allow_methods=['*'],allow_headers=['*'])
+_origins=[o for o in [os.getenv('FRONTEND_ORIGIN','http://localhost:8000'),*(f'https://{os.getenv(k)}' for k in ('VERCEL_URL','VERCEL_PROJECT_PRODUCTION_URL') if os.getenv(k))] if o]
+app.add_middleware(CORSMiddleware,allow_origins=_origins,allow_methods=['*'],allow_headers=['*'])
 def now(): return datetime.now(timezone.utc).isoformat()
 def db():
  DB.parent.mkdir(parents=True, exist_ok=True)
  c=sqlite3.connect(DB, timeout=10.0); c.row_factory=sqlite3.Row; return c
-def init():
- c=db(); c.executescript('''CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY,full_name TEXT,email TEXT UNIQUE,password_hash TEXT,preferred_language TEXT DEFAULT 'English',created_at TEXT,updated_at TEXT);
+def _init_schema(c:sqlite3.Connection):
+ c.executescript('''CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY,full_name TEXT,email TEXT UNIQUE,password_hash TEXT,preferred_language TEXT DEFAULT 'English',created_at TEXT,updated_at TEXT);
  CREATE TABLE IF NOT EXISTS analysis_reports(id TEXT PRIMARY KEY,user_id TEXT,input_type TEXT,original_text TEXT,extracted_text TEXT,file_name TEXT,risk_score INTEGER,risk_level TEXT,summary TEXT,detected_red_flags TEXT,verification_steps TEXT,recommended_actions TEXT,analysis_mode TEXT,created_at TEXT);
  CREATE TABLE IF NOT EXISTS chat_sessions(id TEXT PRIMARY KEY,user_id TEXT,title TEXT,language TEXT,created_at TEXT,updated_at TEXT);
  CREATE TABLE IF NOT EXISTS chat_messages(id TEXT PRIMARY KEY,session_id TEXT,user_id TEXT,role TEXT,content TEXT,language TEXT,created_at TEXT);
@@ -43,8 +52,21 @@ def init():
  CREATE INDEX IF NOT EXISTS report_user_time ON analysis_reports(user_id,created_at); CREATE INDEX IF NOT EXISTS activity_user_time ON activity(user_id,created_at);
  '''); c.commit()
  if not c.execute('select 1 from profiles limit 1').fetchone():
-  uid='demo-user'; c.execute('insert into profiles values(?,?,?,?,?,?,?)',(uid,'Alex Morgan','alex@example.com',hashlib.sha256(b'demo').hexdigest(),'English',now(),now())); c.execute('insert into auth_sessions values(?,?,?)',('demo-token',uid,now()))
- c.commit(); c.close()
+  uid='demo-user'; c.execute('insert or ignore into profiles values(?,?,?,?,?,?,?)',(uid,'Alex Morgan','alex@example.com',hashlib.sha256(b'demo').hexdigest(),'English',now(),now())); c.execute('insert or ignore into auth_sessions values(?,?,?)',('demo-token',uid,now()))
+ c.commit()
+def init():
+ global DB
+ try:
+  c=db()
+  try: _init_schema(c)
+  finally: c.close()
+ except (sqlite3.OperationalError, OSError):
+  fallback=Path(tempfile.gettempdir())/'scamshield.db'
+  if DB==fallback: raise
+  DB=fallback
+  c=db()
+  try: _init_schema(c)
+  finally: c.close()
 init()
 def current_user(authorization: Optional[str]):
  token=(authorization or '').removeprefix('Bearer ').strip(); c=db(); row=c.execute('select user_id from auth_sessions where token=?',(token,)).fetchone(); c.close()
@@ -194,18 +216,24 @@ def submit_quiz(slug:str,answers:list[int],authorization:Optional[str]=Header(No
 @app.get('/api/v1/education/progress')
 def progress(authorization:Optional[str]=Header(None)):
  u=current_user(authorization); c=db(); n=c.execute("select count(*) from user_learning_progress where user_id=? and status='completed'",(u,)).fetchone()[0]; c.close(); return {'completed':n,'total':10,'percentage':round(n*10)}
+NON_RELATED_REPLY='It is a non related topic sorry'
+SAFETY_TOPIC_PATTERN=re.compile(r'\b(scam|fraud|safe|safety|invest|investment|investor|stock|stocks|share|shares|crypto|bitcoin|trading|broker|advisor|adviser|platform|app|apk|link|url|domain|website|phishing|vishing|impersonat|ponzi|pyramid|mlm|pump|dump|sebi|rbi|sachet|scores|cyber|cybercrime|1930|police|bank|upi|qr|payment|transfer|deposit|withdraw|withdrawal|refund|otp|pin|cvv|password|credential|anydesk|screen.?share|remote|telegram|whatsapp|guaranteed|returns|profit|bonus|verify|verification|report|evidence|scamshield)\b',re.I)
+def is_related_safety_topic(message:str)->bool:
+ return bool(SAFETY_TOPIC_PATTERN.search(message or ''))
 @app.post('/api/v1/chat/message')
 async def chat(v:Chat,authorization:Optional[str]=Header(None)):
  u=current_user(authorization); sid=v.session_id or str(uuid.uuid4())
  if v.session_id:
   c=db(); found=c.execute('select 1 from chat_sessions where id=? and user_id=?',(sid,u)).fetchone(); c.close()
   if not found: raise HTTPException(404,'Chat session not found.')
- lower=v.message.lower(); answer={'Kannada':'ಹಣ ಕಳುಹಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಮೂಲಗಳಿಂದ ಸ್ವತಂತ್ರವಾಗಿ ಪರಿಶೀಲಿಸಿ. OTP, PIN ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.','Hindi':'पैसे भेजने से पहले आधिकारिक स्रोतों से स्वतंत्र रूप से जाँचें। OTP, PIN या पासवर्ड साझा न करें।','Telugu':'డబ్బు పంపే ముందు అధికారిక వనరుల ద్వారా స్వతంత్రంగా ధృవీకరించండి. OTP, PIN లేదా పాస్‌వర్డ్ పంచుకోవద్దు.','Tamil':'பணம் அனுப்பும் முன் அதிகாரப்பூர்வ ஆதாரங்களில் சரிபார்க்கவும். OTP, PIN அல்லது கடவுச்சொல்லைப் பகிர வேண்டாம்.','Malayalam':'പണം അയയ്ക്കുന്നതിന് മുമ്പ് ഔദ്യോഗിക ഉറവിടങ്ങളിൽ പരിശോധിക്കുക. OTP, PIN, പാസ്‌വേഡ് എന്നിവ പങ്കിടരുത്.'}.get(v.language,'Pause before acting. Verify the entity independently through official SEBI or RBI resources. Never share an OTP, PIN, password, or remote access. If you have already transferred funds, contact your bank immediately and call India’s cyber fraud helpline at 1930. I can help explain general safety steps, but I cannot verify a specific person or provide investment advice.')
+ lower=v.message.lower(); related=is_related_safety_topic(v.message)
+ answer={'Kannada':'ಹಣ ಕಳುಹಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಮೂಲಗಳಿಂದ ಸ್ವತಂತ್ರವಾಗಿ ಪರಿಶೀಲಿಸಿ. OTP, PIN ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.','Hindi':'पैसे भेजने से पहले आधिकारिक स्रोतों से स्वतंत्र रूप से जाँचें। OTP, PIN या पासवर्ड साझा न करें।','Telugu':'డబ్బు పంపే ముందు అధికారిక వనరుల ద్వారా స్వతంత్రంగా ధృవీకరించండి. OTP, PIN లేదా పాస్‌వర్డ్ పంచుకోవద్దు.','Tamil':'பணம் அனுப்பும் முன் அதிகாரப்பூர்வ ஆதாரங்களில் சரிபார்க்கவும். OTP, PIN அல்லது கடவுச்சொல்லைப் பகிர வேண்டாம்.','Malayalam':'പണം അയയ്ക്കുന്നതിന് മുമ്പ് ഔദ്യോഗിക ഉറവിടങ്ങളിൽ പരിശോധിക്കുക. OTP, PIN, പാസ്‌വേഡ് എന്നിവ പങ്കിടരുത്.'}.get(v.language,'Pause before acting. Verify the entity independently through official SEBI or RBI resources. Never share an OTP, PIN, password, or remote access. If you have already transferred funds, contact your bank immediately and call India’s cyber fraud helpline at 1930. I can help explain general safety steps, but I cannot verify a specific person or provide investment advice.')
+ if not related: answer=NON_RELATED_REPLY
  mode='Groq ('+ai.MODEL+')' if ai.is_configured() else 'Deterministic safety guidance fallback; Groq API key missing'
  if ai.is_configured():
   try: answer=await ai.chat_with_groq(v.message,v.language)
-  except Exception: answer='Groq is temporarily unavailable. '+answer; mode='Deterministic safety guidance fallback; Groq request failed'
- if any(x in lower for x in ['stock','share','crypto','buy','invest']) and 'cannot recommend' not in answer.lower() and 'cannot recommend' not in answer: answer+=' I cannot recommend specific stocks, funds, or crypto assets.'
+  except Exception: answer=(NON_RELATED_REPLY if not related else 'Groq is temporarily unavailable. '+answer); mode='Deterministic safety guidance fallback; Groq request failed'
+ if answer.strip()!=NON_RELATED_REPLY and any(x in lower for x in ['stock','share','crypto','buy','invest']) and 'cannot recommend' not in answer.lower() and 'cannot recommend' not in answer: answer+=' I cannot recommend specific stocks, funds, or crypto assets.'
  c=db()
  if not v.session_id: c.execute('insert into chat_sessions values(?,?,?,?,?,?)',(sid,u,v.message[:48],v.language,now(),now()))
  else: c.execute('update chat_sessions set updated_at=? where id=?',(now(),sid))

@@ -157,6 +157,32 @@ def test_chat_uses_groq_when_configured(monkeypatch):
     assert r.json()['reply']=='Groq reply in Kannada.'
     assert r.json()['mode'].startswith('Groq (')
 
+def test_chat_rejects_non_related_topics_in_fallback_and_groq(monkeypatch):
+    h=register()
+    r=client.post('/api/v1/chat/message',headers=h,json={'message':'Give me a recipe for pasta','language':'English'})
+    assert r.status_code==200
+    assert r.json()['reply']=='It is a non related topic sorry'
+
+    r2=client.post('/api/v1/chat/message',headers=h,json={'message':'Help me write a Python sorting script','language':'English'})
+    assert r2.status_code==200
+    assert r2.json()['reply']=='It is a non related topic sorry'
+
+    monkeypatch.setattr(ai, 'GROQ_API_KEY', 'test-secret')
+    class FakeResponse:
+        def __init__(self, content): self.content=content
+        def raise_for_status(self): pass
+        def json(self): return {'choices':[{'message':{'role':'assistant','content':self.content}}]}
+    class FakeClient:
+        def __init__(self, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): pass
+        async def post(self, url, **kwargs):
+            return FakeResponse('"It is a non related topic sorry."')
+    monkeypatch.setattr(ai.httpx, 'AsyncClient', FakeClient)
+    r3=client.post('/api/v1/chat/message',headers=h,json={'message':'What is the capital of France?','language':'English'})
+    assert r3.status_code==200
+    assert r3.json()['reply']=='It is a non related topic sorry'
+
 def test_health_exposes_groq_provider_configuration(monkeypatch):
     monkeypatch.setattr(ai, 'GROQ_API_KEY', None)
     h=client.get('/api/v1/health').json()
@@ -164,3 +190,17 @@ def test_health_exposes_groq_provider_configuration(monkeypatch):
     assert h['groq_model']=='openai/gpt-oss-120b'
     assert 'groq' in h and 'groq_model' in h
     assert 'database' in h and 'registry' in h
+
+def test_vercel_entrypoint_and_serverless_db_resolution(monkeypatch, tmp_path):
+    from api.index import app as vercel_app
+    from backend import main
+    assert vercel_app is main.app
+
+    monkeypatch.setenv('VERCEL', '1')
+    monkeypatch.setenv('DATABASE_PATH', './backend/scamshield.db')
+    resolved = main._resolve_db_path()
+    assert resolved.is_absolute() and resolved.name == 'scamshield.db'
+
+    monkeypatch.delenv('VERCEL', raising=False)
+    monkeypatch.setenv('DATABASE_PATH', str(tmp_path / 'local.db'))
+    assert main._resolve_db_path() == tmp_path / 'local.db'

@@ -192,7 +192,7 @@ def test_health_exposes_groq_provider_configuration(monkeypatch):
     assert 'database' in h and 'registry' in h
 
 def test_vercel_entrypoint_and_serverless_db_resolution(monkeypatch, tmp_path):
-    from api.index import app as vercel_app
+    from main import app as vercel_app
     from backend import main
     assert vercel_app is main.app
 

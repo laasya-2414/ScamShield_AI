@@ -1,9 +1,9 @@
 from __future__ import annotations
-import json, os, re, sqlite3, sys, tempfile, uuid, hashlib, secrets, socket, ssl, urllib.parse
+import io, json, os, re, shutil, sqlite3, sys, tempfile, uuid, hashlib, secrets, socket, ssl, urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
-from fastapi import FastAPI, HTTPException, UploadFile, File, Header
+from fastapi import FastAPI, Form, HTTPException, UploadFile, File, Header
 from fastapi.responses import HTMLResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -97,7 +97,9 @@ async def analyze_safely(text):
 def activity(user,kind,title,detail=''):
  c=db(); c.execute('insert into activity values(?,?,?,?,?,?)',(str(uuid.uuid4()),user,kind,title,detail,now())); c.commit(); c.close()
 @app.get('/api/v1/health')
-def health(): return {'status':'ok','database':'available','database_engine':'SQLite local development (configure Supabase/PostgreSQL for deployment)','ocr':'unavailable unless extraction dependencies are installed','groq':ai.status(),'groq_model':ai.MODEL,'registry':'not connected; verification is never confirmed'}
+def health():
+ ocr_status='Local Tesseract OCR active' if shutil.which('tesseract') else 'Browser OCR (Tesseract.js) active; server Tesseract not installed'
+ return {'status':'ok','database':'available','database_engine':'SQLite local development (configure Supabase/PostgreSQL for deployment)','ocr':ocr_status,'groq':ai.status(),'groq_model':ai.MODEL,'registry':'not connected; verification is never confirmed'}
 @app.post('/api/v1/auth/register')
 def register(v:Register):
  c=db(); uid=str(uuid.uuid4()); tok=secrets.token_urlsafe(32)
@@ -128,18 +130,19 @@ def patch_profile(v:ProfilePatch,authorization:Optional[str]=Header(None)):
 async def analyze(v:Analyze,authorization:Optional[str]=Header(None)):
  u=current_user(authorization); result=await analyze_safely(v.text); rid=str(uuid.uuid4()); c=db(); c.execute('insert into analysis_reports values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(rid,u,'text',v.text,'','',result['risk_score'],result['risk_level'],result['summary'],json.dumps(result['detected_red_flags']),json.dumps(result['verification_steps']),json.dumps(result['recommended_actions']),result['analysis_mode'],now())); c.commit(); c.close(); activity(u,'scan',f'{result["risk_level"]} risk content scan',str(result['risk_score'])+' / 100'); return {'id':rid,**result,'created_at':now()}
 @app.post('/api/v1/analyze/file')
-async def analyze_file(file:UploadFile=File(...),authorization:Optional[str]=Header(None)):
+async def analyze_file(file:UploadFile=File(...),ocr_text:str=Form(''),authorization:Optional[str]=Header(None)):
  u=current_user(authorization); data=await file.read(10*1024*1024+1)
  if len(data)>10*1024*1024: raise HTTPException(413,'Maximum file size is 10 MB.')
  ext=Path(file.filename or '').suffix.lower()
+ if not ext and file.content_type:
+  ext={'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp','application/pdf':'.pdf','text/plain':'.txt'}.get(file.content_type.lower(),'')
  if ext not in {'.txt','.pdf','.png','.jpg','.jpeg','.webp'}: raise HTTPException(415,'Supported types: TXT, PDF, PNG, JPG, WEBP.')
- text=''; mode=''
+ text=''; mode=''; ocr_attempted=False
  if ext=='.txt': text=data.decode('utf-8','replace'); mode='Plain text extraction'
  elif ext=='.pdf':
   if not data.startswith(b'%PDF-'): raise HTTPException(415,'File content does not match PDF type.')
   try:
    from pypdf import PdfReader
-   import io
    text='\n'.join(p.extract_text() or '' for p in PdfReader(io.BytesIO(data)).pages); mode='PDF text extraction'
   except Exception: text=''; mode='PDF extraction unavailable'
  else:
@@ -147,12 +150,23 @@ async def analyze_file(file:UploadFile=File(...),authorization:Optional[str]=Hea
   if not valid_magic: raise HTTPException(415,'File signature does not match the selected image type.')
   try:
    from PIL import Image
-   import pytesseract,io
-   text=pytesseract.image_to_string(Image.open(io.BytesIO(data))); mode='Local OCR'
+   img=Image.open(io.BytesIO(data))
+   img.verify()
+  except Exception:
+   raise HTTPException(422,'The uploaded image appears corrupted or unreadable.')
+  try:
+   from PIL import Image
+   import pytesseract
+   text=pytesseract.image_to_string(Image.open(io.BytesIO(data))); mode='Local OCR'; ocr_attempted=True
   except Exception: mode='OCR unavailable'
- if not text.strip(): raise HTTPException(422,'No readable text was extracted. Configure PDF/OCR dependencies or upload a text file.')
+  if not text.strip() and ocr_text.strip():
+   text=ocr_text.strip()[:20000]; mode='Browser OCR (Tesseract.js)'; ocr_attempted=True
+ if not text.strip():
+  detail='No readable text was found in the image. Upload a clearer screenshot or paste the text directly.' if ocr_attempted else 'No readable text was extracted. Enable browser OCR or upload a text file.'
+  raise HTTPException(422,detail)
  result=await analyze_safely(text); result['analysis_mode']=result['analysis_mode']+'; '+mode
- rid=str(uuid.uuid4()); c=db(); c.execute('insert into analysis_reports values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(rid,u,ext[1:],text,text,file.filename,result['risk_score'],result['risk_level'],result['summary'],json.dumps(result['detected_red_flags']),json.dumps(result['verification_steps']),json.dumps(result['recommended_actions']),result['analysis_mode'],now())); c.commit(); c.close(); activity(u,'scan',f'Analyzed {file.filename}',result['risk_level']); return {'id':rid,**result,'extracted_text':text}
+ fname=file.filename or ('screenshot'+ext)
+ rid=str(uuid.uuid4()); c=db(); c.execute('insert into analysis_reports values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(rid,u,ext[1:],text,text,fname,result['risk_score'],result['risk_level'],result['summary'],json.dumps(result['detected_red_flags']),json.dumps(result['verification_steps']),json.dumps(result['recommended_actions']),result['analysis_mode'],now())); c.commit(); c.close(); activity(u,'scan',f'Analyzed {fname}',result['risk_level']); return {'id':rid,**result,'extracted_text':text}
 @app.get('/api/v1/analyses')
 def analyses(search:str='',risk_level:str='',page:int=1,authorization:Optional[str]=Header(None)):
  u=current_user(authorization); c=db(); rows=c.execute('select id,input_type,original_text,risk_score,risk_level,summary,created_at from analysis_reports where user_id=? and (?="" or risk_level=?) and (?="" or original_text like ?) order by created_at desc limit 30 offset ?',(u,risk_level,risk_level,search,'%'+search+'%',(max(1,page)-1)*30)).fetchall(); c.close(); return [dict(r) for r in rows]

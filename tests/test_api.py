@@ -79,8 +79,28 @@ def test_unreadable_pdf_and_image_fail_honestly():
     h=register()
     pdf=client.post('/api/v1/analyze/file',headers=h,files={'file':('empty.pdf',b'%PDF-1.4\nnot a readable document','application/pdf')})
     assert pdf.status_code==422
-    image=client.post('/api/v1/analyze/file',headers=h,files={'file':('empty.png',b'\x89PNG\r\n\x1a\ninvalid image bytes','image/png')})
+    image=client.post('/api/v1/analyze/file',headers=h,files={'file':('empty.png',b'\x89PNG\r\n\x1a\ninvalid image bytes','image/png')},data={'ocr_text':'should reject invalid image'})
     assert image.status_code==422
+
+def test_screenshot_upload_with_browser_ocr_and_mime_fallback():
+    import io
+    from PIL import Image
+    buf=io.BytesIO()
+    Image.new('RGB',(120,40),'white').save(buf,format='PNG')
+    png_bytes=buf.getvalue()
+
+    h=register()
+    r=client.post(
+        '/api/v1/analyze/file',
+        headers=h,
+        files={'file':('blob',png_bytes,'image/png')},
+        data={'ocr_text':'Guaranteed 40% weekly returns! Share OTP on Telegram now.'},
+    )
+    assert r.status_code==200
+    data=r.json()
+    assert 'Guaranteed 40%' in data['extracted_text']
+    assert 'Browser OCR' in data['analysis_mode']
+    assert data['risk_level'] in ('HIGH','CRITICAL')
 
 def test_report_deletion_is_owner_scoped():
     owner=register(); stranger=register()

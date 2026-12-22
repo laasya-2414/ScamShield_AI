@@ -270,3 +270,83 @@ def test_vercel_entrypoint_and_serverless_db_resolution(monkeypatch, tmp_path):
     monkeypatch.delenv('VERCEL', raising=False)
     monkeypatch.setenv('DATABASE_PATH', str(tmp_path / 'local.db'))
     assert main._resolve_db_path() == tmp_path / 'local.db'
+
+
+def test_groq_429_switches_to_fallback_model(monkeypatch):
+    import asyncio
+    import httpx
+    monkeypatch.setattr(ai, 'GROQ_API_KEY', 'test-secret')
+    monkeypatch.setattr(ai, 'MODEL', 'openai/gpt-oss-120b')
+    monkeypatch.setattr(ai, 'FALLBACK_MODELS', ('openai/gpt-oss-20b',))
+    seen_models = []
+    payload = {
+        'risk_score': 80,
+        'risk_level': 'CRITICAL',
+        'summary': 'गारंटीड रिटर्न और ओटीपी मांगना धोखाधड़ी का संकेत है।',
+        'detected_red_flags': [],
+        'verification_steps': ['SEBI निर्देशिका देखें।'],
+        'recommended_actions': ['OTP साझा न करें।'],
+        'limitations': 'यह प्रारंभिक मूल्यांकन है, धोखाधड़ी या वैधता का अंतिम निर्णय नहीं है।',
+    }
+
+    class FakeResponse:
+        def __init__(self, status_code, body):
+            self.status_code = status_code
+            self._body = body
+            self.headers = {}
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                req = httpx.Request('POST', f'{ai.BASE_URL}/chat/completions')
+                raise httpx.HTTPStatusError('rate limited', request=req, response=self)
+
+        def json(self):
+            return self._body
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def post(self, url, **kwargs):
+            model = kwargs['json']['model']
+            seen_models.append(model)
+            if model == 'openai/gpt-oss-120b':
+                return FakeResponse(429, {'error': {'message': 'Too Many Requests'}})
+            content = (
+                __import__('json').dumps(payload)
+                if 'response_format' in kwargs['json']
+                else 'आधिकारिक SEBI पोर्टल से जाँच करें।'
+            )
+            return FakeResponse(200, {'choices': [{'message': {'role': 'assistant', 'content': content}}]})
+
+    monkeypatch.setattr(ai.httpx, 'AsyncClient', FakeClient)
+    res = asyncio.run(ai.analyze_with_groq('गारंटीड रिटर्न आज ही! ओटीपी भेजें।', 'Hindi'))
+    assert res['analysis_mode'] == 'Groq (openai/gpt-oss-20b)'
+    assert seen_models == ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']
+
+    seen_models.clear()
+    reply = asyncio.run(ai.chat_with_groq('क्या यह निवेश सुरक्षित है?', 'Hindi'))
+    assert 'SEBI' in reply
+    assert seen_models == ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']
+
+
+def test_localized_fallback_and_romanized_indic_inputs():
+    h = register()
+    # Hindi fallback returns localized recommendations & limitations (not English-only)
+    r = client.post('/api/v1/analyze/text', headers=h, json={'text': 'aaj hi paise bhejo pakka labh', 'language': 'Hindi'})
+    assert r.status_code == 200
+    data = r.json()
+    assert data['risk_level'] in ('MEDIUM', 'HIGH', 'CRITICAL')
+    assert 'OTP' in data['recommended_actions'][0] and 'साझा न करें' in data['recommended_actions'][0]
+
+    # Romanized Kanglish chat question is recognized as safety-related
+    c = client.post('/api/v1/chat/message', headers=h, json={'message': 'ee hudike vanchane na?', 'language': 'Kannada'})
+    assert c.status_code == 200
+    assert c.json()['reply'] != 'It is a non related topic sorry'
+

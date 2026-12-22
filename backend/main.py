@@ -88,13 +88,13 @@ class Verify(BaseModel): name:str=''; url:str; registration_id:str=''
 class Chat(BaseModel): message:str; session_id:Optional[str]=None; language:str='English'
 class ProfilePatch(BaseModel): full_name:Optional[str]=None; preferred_language:Optional[str]=None
 _INDIC_SCAM_CHECKS=[
- ('Urgency & scarcity',('आज ही','तुरंत','अंतिम मौका','अभी भुगतान','ಈಗಲೇ','ಇಂದೇ','ಕೊನೆಯ ಅವಕಾಶ','ತಕ್ಷಣ','వెంటనే','ఈరోజే','చివరి అవకాశం','ఉடனே','இன்றே','கடைசி வாய்ப்பு','ഉടൻ','ഇന്ന് തന്നെ','അവസാന അവസരം')),
- ('Guaranteed returns',('गारंटी','गारंटीड','निश्चित रिटर्न','बिना जोखिम','ಪಕ್ಕಾ ಲಾಭ','ಖಚಿತ ಲಾಭ','ಗ್ಯಾರಂಟಿ','హామీ','ఖచ్చితమైన లాభం','గారంటీ','உறுதியான லாபம்','உத்தரவாதம்','உறுதி','ഉറപ്പായ ലാഭം','ഗ്യാരണ്ടി')),
- ('Credential harvesting',('ओटीपी','पासवर्ड','पिन','ओटीपी भेजें','ಒಟಿಪಿ','ಪಾಸ್‌ವರ್ಡ್','ಪಿನ್','ఓటీపీ','పాస్‌వర్డ్','పిన్','ஓடிபி','கடவுச்சொல்','பின்','ഒടിപി','പാസ്‌വേഡ്','പിൻ')),
- ('Payment pressure',('यूपीआई','पैसे भेजें','जमा करें','भुगतान','ಹಣ ಕಳುಹಿಸಿ','ಠೇವಣಿ','ಯುಪಿಐ','డబ్బు పంపండి','డిపాజిట్','యూపీఐ','பணம் அனுப்ப','வைப்பு','யூபிஐ','പണം അയയ്ക്കുക','നിക്ഷേപം','യുപിഐ')),
- ('Unregistered advice',('गुप्त टिप','पक्का टिप','ಒಳಗಿನ ಮಾಹಿತಿ','రహస్య చిట్కా','ரகசிய குறிப்பு','രഹസ്യ ടിപ്പ്')),
- ('Regulator impersonation',('सेबी','आरबीआई','बैंक अधिकारी','ಸೆಬಿ','ಆರ್‌ಬಿಐ','ಬ್ಯಾಂಕ್ ಅಧಿಕಾರಿ','సెబీ','ఆర్బీఐ','బ్యాంక్ అధికారి','செபி','ஆர்பிஐ','வங்கி அதிகாரி','സെബി','ആർബിഐ','ബാങ്ക് ഉദ്യോഗസ്ഥൻ')),
- ('Private-channel pressure',('टेलीग्राम','व्हाट्सऐप','वीआईपी ग्रुप','ಟೆಲಿಗ್ರಾಂ','ವಾಟ್ಸಾಪ್','టెలిగ్రామ్','వాట్సాప్','டெலிகிராம்','வாட்ஸ்அப்','ടെലിഗ്രാം','വാട്ട്സാപ്പ്')),
+ ('Urgency & scarcity',('आज ही','तुरंत','अंतिम मौका','अभी भुगतान','जल्दी करें','सीमित समय','aaj hi','turant','jaldi','ಈಗಲೇ','ಇಂದೇ','ಕೊನೆಯ ಅವಕಾಶ','ತಕ್ಷಣ','ಬೇಗ','bega','koodale','వెంటనే','ఈరోజే','చివరి అవకాశం','తక్షణమే','ventane','உடனே','இன்றே','கடைசி வாய்ப்பு','விரைவில்','udane','ഉടൻ','ഇന്ന് തന്നെ','അവസാന അവസരം','വേഗം','udan')),
+ ('Guaranteed returns',('गारंटी','गारंटीड','निश्चित रिटर्न','बिना जोखिम','पक्का मुनाफा','दोगुना','pakka','bina jokhim','ಪಕ್ಕಾ ಲಾಭ','ಖಚಿತ ಲಾಭ','ಗ್ಯಾರಂಟಿ','ಡಬಲ್','pakka labha','హామీ','ఖచ్చితమైన లాభం','గారంటీ','డబుల్','உறுதியான லாபம்','உத்தரவாதம்','உறுதி','இரட்டிப்பு','ഉറപ്പായ ലാഭം','ഗ്യാരണ്ടി','ഇരട്ടി')),
+ ('Credential harvesting',('ओटीपी','पासवर्ड','पिन','ओटीपी भेजें','सीवीवी','स्क्रीन शेयर','ಒಟಿಪಿ','ಪಾಸ್‌ವರ್ಡ್','ಪಿನ್','ಸಿವಿವಿ','ಓಟಿಪಿ','ఓటీపీ','పాస్‌వర్డ్','పిన్','సివివి','ఓటిపి','ஓடிபி','கடவுச்சொல்','பின்','சிவிவி','ഒടിപി','പാസ്‌വേഡ്','പിൻ','സിവിവി')),
+ ('Payment pressure',('यूपीआई','पैसे भेजें','जमा करें','भुगतान','रकम','खाता','paise bhejo','jama karein','ಹಣ ಕಳುಹಿಸಿ','ಠೇವಣಿ','ಯುಪಿಐ','ಪಾವತಿ','hana kalisi','డబ్బు పంపండి','డిపాజిట్','యూపీఐ','చెల్లింపు','dabbu pampandi','பணம் அனுப்ப','வைப்பு','யூபிஐ','கட்டணம்','panam anuppunga','പണം അയയ്ക്കുക','നിക്ഷേപം','യുപിഐ','പണമടയ്ക്കുക')),
+ ('Unregistered advice',('गुप्त टिप','पक्का टिप','फर्जी','नकली','ಒಳಗಿನ ಮಾಹಿತಿ','ನಕಲಿ','రహస్య చిట్కా','నకిలీ','ரகசிய குறிப்பு','போலி','രഹസ്യ ടിപ്പ്','വ്യാജ')),
+ ('Regulator impersonation',('सेबी','आरबीआई','बैंक अधिकारी','पुलिस','ಸೆಬಿ','ಆರ್‌ಬಿಐ','ಬ್ಯಾಂಕ್ ಅಧಿಕಾರಿ','ಪೊಲೀಸ್','సెబీ','ఆర్బీఐ','బ్యాంక్ అధికారి','పోలీసు','செபி','ஆர்பிஐ','வங்கி அதிகாரி','காவல்துறை','സെബി','ആർബിഐ','ബാങ്ക് ഉദ്യോഗസ്ഥൻ','പോലീസ്')),
+ ('Private-channel pressure',('टेलीग्राम','व्हाट्सऐप','वीआईपी ग्रुप','ಟೆಲಿಗ್ರಾಂ','ವಾಟ್ಸಾಪ್','ವಿಐಪಿ ಗ್ರೂಪ್','టెలిగ్రామ్','వాట్సాప్','విఐపి గ్రూప్','டெலிகிராம்','வாட்ஸ்அப்','விஐபி குழு','ടെലിഗ്രാം','വാട്ട്സാപ്പ്','വിഐപി ഗ്രൂപ്പ്')),
 ]
 _INDIC_FALLBACK_SUMMARY={
  'Kannada':'{n} ಎಚ್ಚರಿಕೆ ಮಾದರಿಗಳು ಕಂಡುಬಂದಿವೆ. ಇದು ನಿಯಮ-ಆಧಾರಿತ ಪ್ರಾಥಮಿಕ ಮೌಲ್ಯಮಾಪನವಾಗಿದೆ, ವಂಚನೆ ಅಥವಾ ವಿಶ್ವಾಸಾರ್ಹತೆಯ ಅಂತಿಮ ತೀರ್ಮಾನವಲ್ಲ.',
@@ -102,6 +102,37 @@ _INDIC_FALLBACK_SUMMARY={
  'Telugu':'{n} హెచ్చరిక నమూనాలు గుర్తించబడ్డాయి. ఇది నియమ ఆధారిత ప్రాథమిక అంచనా మాత్రమే, మోసం లేదా నిజాయితీపై తుది నిర్ణయం కాదు.',
  'Tamil':'{n} எச்சரிக்கை வடிவங்கள் கண்டறியப்பட்டன. இது விதி அடிப்படையிலான ஆரம்ப மதிப்பீடு மட்டுமே, மோசடி அல்லது நம்பகத்தன்மையின் இறுதி முடிவு அல்ல.',
  'Malayalam':'{n} മുന്നറിയിപ്പ് പാറ്റേണുകൾ കണ്ടെത്തി. ഇത് നിയമം അടിസ്ഥാനമാക്കിയ പ്രാഥമിക വിലയിരുത്തലാണ്, തട്ടിപ്പോ വിശ്വാസ്യതയോ സംബന്ധിച്ച അന്തിമ തീരുമാനമല്ല.',
+}
+_LOCAL_VERIFICATION_STEPS={
+ 'Kannada':['ಅಧಿಕೃತ SEBI ಮಧ್ಯವರ್ತಿಗಳ ಪಟ್ಟಿಯಲ್ಲಿ ಸಂಸ್ಥೆಯನ್ನು ಹುಡುಕಿ; ಕಳುಹಿಸಿದವರು ನೀಡಿದ ಲಿಂಕ್‌ಗಳನ್ನು ಬಳಸಬೇಡಿ.','ಬ್ಯಾಂಕ್ ಅಥವಾ ಬ್ರೋಕರ್‌ನ ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್‌ನಲ್ಲಿರುವ ಸಂಖ್ಯೆಗೆ ಕರೆ ಮಾಡಿ ಪರಿಶೀಲಿಸಿ.'],
+ 'Hindi':['आधिकारिक SEBI मध्यस्थ निर्देशिका में संस्था की जाँच करें; भेजने वाले के लिंक का उपयोग न करें।','अपने बैंक या ब्रोकर की आधिकारिक वेबसाइट पर दिए गए नंबर से संपर्क करें।'],
+ 'Telugu':['అధికారిక SEBI మధ్యవర్తుల డైరెక్టరీలో సంస్థను శోధించండి; పంపినవారు ఇచ్చిన లింక్‌లను ఉపయోగించవద్దు.','మీ బ్యాంక్ లేదా బ్రోకర్ అధికారిక వెబ్‌సైట్‌లోని నంబర్ ద్వారా సంప్రదించండి.'],
+ 'Tamil':['அதிகாரப்பூர்வ SEBI இடைத்தரகர் பட்டியலில் நிறுவனத்தைச் சரிபார்க்கவும்; அனுப்புநர் கொடுத்த இணைப்புகளைப் பயன்படுத்தாதீர்கள்.','உங்கள் வங்கி அல்லது தரகரின் அதிகாரப்பூர்வ இணையதளத்தில் உள்ள எண்ணை அழைத்து உறுதிப்படுத்தவும்.'],
+ 'Malayalam':['ഔദ്യോഗിക SEBI ഇന്റർമീഡിയറി ഡയറക്ടറിയിൽ സ്ഥാപനത്തെ പരിശോധിക്കുക; അയച്ചയാൾ നൽകിയ ലിങ്കുകൾ ഉപയോഗിക്കരുത്.','നിങ്ങളുടെ ബാങ്കിന്റെയോ ബ്രോക്കറുടെയോ ഔദ്യോഗിക വെബ്‌സൈറ്റിലെ നമ്പറിൽ വിളിച്ച് സ്ഥിരീകരിക്കുക.'],
+ 'English':['Search the entity on the official SEBI intermediary directory; do not use links supplied by the sender.','Contact your bank or broker using a number from its official website.'],
+}
+_LOCAL_RECOMMENDED_ACTIONS={
+ 'Kannada':['OTP, PIN, ಪಾಸ್‌ವರ್ಡ್ ಅಥವಾ ರಿಮೋಟ್ ಆಕ್ಸೆಸ್ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.','ಸ್ವತಂತ್ರವಾಗಿ ಪರಿಶೀಲಿಸುವವರೆಗೆ ಹಣ ವರ್ಗಾಯಿಸಬೇಡಿ.','ಸಂದೇಶಗಳು ಮತ್ತು ವಹಿವಾಟಿನ ವಿವರಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಉಳಿಸಿ.'],
+ 'Hindi':['OTP, PIN, पासवर्ड या रिमोट एक्सेस साझा न करें।','स्वतंत्र रूप से सत्यापित किए बिना पैसे ट्रांसफर न करें।','संदेशों और लेन-देन के विवरण सुरक्षित रखें।'],
+ 'Telugu':['OTP, PIN, పాస్‌వర్డ్ లేదా రిమోట్ యాక్సెస్ పంచుకోవద్దు.','స్వతంత్రంగా ధృవీకరించే వరకు డబ్బు పంపవద్దు.','సందేశాలు మరియు లావాదేవీ వివరాలను భద్రపరచండి.'],
+ 'Tamil':['OTP, PIN, கடவுச்சொல் அல்லது ரிமோட் அணுகலைப் பகிர வேண்டாம்.','சுயாதீனமாகச் சரிபார்க்கும் வரை பணம் அனுப்ப வேண்டாம்.','செய்திகள் மற்றும் பரிவர்த்தனை விவரங்களைப் பாதுகாத்து வைக்கவும்.'],
+ 'Malayalam':['OTP, PIN, പാസ്‌വേഡ് അല്ലെങ്കിൽ റിമോട്ട് ആക്‌സസ് പങ്കിടരുത്.','സ്വതന്ത്രമായി സ്ഥിരീകരിക്കുന്നത് വരെ പണം അയയ്ക്കരുത്.','സന്ദേശങ്ങളും ഇടപാട് വിവരങ്ങളും സൂക്ഷിച്ചുവെക്കുക.'],
+ 'English':['Do not share OTPs, PINs, passwords, or remote access.','Do not transfer money until independently verified.','Preserve messages and transaction references.'],
+}
+_LOCAL_LIMITATIONS={
+ 'Kannada':'AI/ನಿಯಮ ಆಧಾರಿತ ವಿಶ್ಲೇಷಣೆಯು ಪ್ರಾಥಮಿಕ ಅಪಾಯದ ಮೌಲ್ಯಮಾಪನ ಮಾತ್ರ, ವಂಚನೆ ಅಥವಾ ಕಾನೂನುಬದ್ಧತೆಯ ಅಂತಿಮ ತೀರ್ಮಾನವಲ್ಲ.',
+ 'Hindi':'यह प्रारंभिक जोखिम मूल्यांकन है, धोखाधड़ी या वैधता का अंतिम निर्णय नहीं है।',
+ 'Telugu':'ఇది ప్రాథమిక ప్రమాద అంచనా మాత్రమే, మోసం లేదా చట్టబద్ధతపై తుది నిర్ణయం కాదు.',
+ 'Tamil':'இது ஆரம்ப ஆபத்து மதிப்பீடு மட்டுமே, மோசடி அல்லது சட்டபூர்வமானதா என்பதற்கான இறுதி முடிவு அல்ல.',
+ 'Malayalam':'ഇത് പ്രാഥമിക അപകടസാധ്യതാ വിലയിരുത്തൽ മാത്രമാണ്, തട്ടിപ്പോ നിയമസാധുതയോ സംബന്ധിച്ച അന്തിമ തീരുമാനമല്ല.',
+ 'English':'AI-generated analysis is an initial risk assessment, not a definitive determination of fraud or legitimacy.',
+}
+_LOCAL_FLAG_EXPLANATION={
+ 'Kannada':'ಈ ಮಾದರಿಯು ಹೂಡಿಕೆದಾರರನ್ನು ಒತ್ತಡಕ್ಕೆ ಒಳಪಡಿಸಲು ಅಥವಾ ತಪ್ಪುದಾರಿಗೆಳೆಯಲು ಸಾಮಾನ್ಯವಾಗಿ ಬಳಸಲಾಗುತ್ತದೆ.',
+ 'Hindi':'यह पैटर्न निवेशकों पर दबाव डालने या उन्हें गुमराह करने के लिए आमतौर पर उपयोग किया जाता है।',
+ 'Telugu':'పెట్టుబడిదారులపై ఒత్తిడి తీసుకురావడానికి లేదా తప్పుదారి పట్టించడానికి ఈ నమూనాను సాధారణంగా ఉపయోగిస్తారు.',
+ 'Tamil':'முதலீட்டாளர்களை அழுத்தத்திற்கு உள்ளாக்க அல்லது தவறாக வழிநடத்த இந்த முறை பொதுவாகப் பயன்படுத்தப்படுகிறது.',
+ 'Malayalam':'നിക്ഷേപകരെ സമ്മർദ്ദത്തിലാക്കാനോ തെറ്റിദ്ധരിപ്പിക്കാനോ ഈ രീതി സാധാരണയായി ഉപയോഗിക്കുന്നു.',
 }
 _LOCAL_INVEST_DISCLAIMER={
  'Kannada':' ನಾನು ನಿರ್ದಿಷ್ಟ ಶೇರುಗಳು, ಫಂಡ್‌ಗಳು ಅಥವಾ ಕ್ರಿಪ್ಟೋ ಆಸ್ತಿಗಳನ್ನು ಶಿಫಾರಸು ಮಾಡಲಾರೆ.',
@@ -112,25 +143,28 @@ _LOCAL_INVEST_DISCLAIMER={
  'English':' I cannot recommend specific stocks, funds, or crypto assets.',
 }
 def assess(text,language='English'):
- lang=normalize_language(language)
- checks=[('Urgency & scarcity',r'\b(today|today only|act now|limited time|urgent|last chance|within \d+ hours|pay now)\b'),('Guaranteed returns',r'\b(guaranteed|risk.free|fixed returns?|\d{2,}%\s*(daily|weekly|monthly|in \d+ days))\b'),('Credential harvesting',r'\b(otp|cvv|pin|password|screen share|anydesk|remote access)\b'),('Payment pressure',r'\b(upi|crypto|wallet|transfer|deposit|personal account)\b'),('Unregistered advice',r'\b(insider tip|secret tip|sure shot|exclusive signal)\b'),('Regulator impersonation',r'\b(sebi|rbi|regulator|bank official)\b'),('Suspicious links',r'https?://[^\s]+|\b(bit\.ly|tinyurl|t\.me)\b'),('Private-channel pressure',r'\b(whatsapp|telegram|private group|vip group)\b'),('Emotional manipulation',r'\b(don.t miss|fomo|wealth guaranteed|financial freedom)\b'),('Template anomalies',r'\b(congratulations winner|dear customer|claim your bonus)\b')]
- weights={'Urgency & scarcity':18,'Guaranteed returns':24,'Credential harvesting':25,'Payment pressure':15}
- explanations={'Urgency & scarcity':'Pressure to act quickly limits independent checks.','Guaranteed returns':'Investments carry risk; high fixed returns are a major warning sign.','Credential harvesting':'Never share authentication secrets or allow remote access.','Suspicious links':'Open links only after checking the official domain independently.'}
- flags=[]; seen=set(); score=5
- for cat,pat in checks:
-  m=re.search(pat,text,re.I)
-  if m:
-   seen.add(cat); score+=weights.get(cat,13)
-   flags.append({'phrase':m.group(0),'category':cat,'explanation':explanations.get(cat,'This pattern is commonly used to pressure or mislead investors.')})
- for cat,phrases in _INDIC_SCAM_CHECKS:
-  if cat in seen: continue
-  hit=next((p for p in phrases if p in text),None)
-  if hit:
-   seen.add(cat); score+=weights.get(cat,13)
-   flags.append({'phrase':hit,'category':cat,'explanation':explanations.get(cat,'This pattern is commonly used to pressure or mislead investors.')})
- score=min(100,score); level='LOW' if score<25 else 'MEDIUM' if score<50 else 'HIGH' if score<75 else 'CRITICAL'
- summary=_INDIC_FALLBACK_SUMMARY.get(lang,'{n} warning pattern(s) detected. This is a rule-based initial assessment, not a determination of fraud or legitimacy.').format(n=len(flags))
- return {'risk_score':score,'risk_level':level,'summary':summary,'detected_red_flags':flags,'verification_steps':['Search the entity on the official SEBI intermediary directory; do not use links supplied by the sender.','Contact your bank or broker using a number from its official website.'],'recommended_actions':['Do not share OTPs, PINs, passwords, or remote access.','Do not transfer money until independently verified.','Preserve messages and transaction references.'],'limitations':'AI-generated analysis is an initial risk assessment, not a definitive determination of fraud or legitimacy.','analysis_mode':'Deterministic heuristic (Groq key missing)'}
+  lang=normalize_language(language)
+  checks=[('Urgency & scarcity',r'\b(today|today only|act now|limited time|urgent|last chance|within \d+ hours|pay now)\b'),('Guaranteed returns',r'\b(guaranteed|risk.free|fixed returns?|\d{2,}%\s*(daily|weekly|monthly|in \d+ days))\b'),('Credential harvesting',r'\b(otp|cvv|pin|password|screen share|anydesk|remote access)\b'),('Payment pressure',r'\b(upi|crypto|wallet|transfer|deposit|personal account)\b'),('Unregistered advice',r'\b(insider tip|secret tip|sure shot|exclusive signal)\b'),('Regulator impersonation',r'\b(sebi|rbi|regulator|bank official)\b'),('Suspicious links',r'https?://[^\s]+|\b(bit\.ly|tinyurl|t\.me)\b'),('Private-channel pressure',r'\b(whatsapp|telegram|private group|vip group)\b'),('Emotional manipulation',r'\b(don.t miss|fomo|wealth guaranteed|financial freedom)\b'),('Template anomalies',r'\b(congratulations winner|dear customer|claim your bonus)\b')]
+  weights={'Urgency & scarcity':18,'Guaranteed returns':24,'Credential harvesting':25,'Payment pressure':15}
+  explanations={'Urgency & scarcity':'Pressure to act quickly limits independent checks.','Guaranteed returns':'Investments carry risk; high fixed returns are a major warning sign.','Credential harvesting':'Never share authentication secrets or allow remote access.','Suspicious links':'Open links only after checking the official domain independently.'}
+  flags=[]; seen=set(); score=5
+  for cat,pat in checks:
+   m=re.search(pat,text,re.I)
+   if m:
+    seen.add(cat); score+=weights.get(cat,13)
+    expl=_LOCAL_FLAG_EXPLANATION.get(lang) or explanations.get(cat,'This pattern is commonly used to pressure or mislead investors.')
+    flags.append({'phrase':m.group(0),'category':cat,'explanation':expl})
+  for cat,phrases in _INDIC_SCAM_CHECKS:
+   if cat in seen: continue
+   lowered=text.lower()
+   hit=next((p for p in phrases if p in text or p in lowered),None)
+   if hit:
+    seen.add(cat); score+=weights.get(cat,13)
+    expl=_LOCAL_FLAG_EXPLANATION.get(lang) or explanations.get(cat,'This pattern is commonly used to pressure or mislead investors.')
+    flags.append({'phrase':hit,'category':cat,'explanation':expl})
+  score=min(100,score); level='LOW' if score<25 else 'MEDIUM' if score<50 else 'HIGH' if score<75 else 'CRITICAL'
+  summary=_INDIC_FALLBACK_SUMMARY.get(lang,'{n} warning pattern(s) detected. This is a rule-based initial assessment, not a determination of fraud or legitimacy.').format(n=len(flags))
+  return {'risk_score':score,'risk_level':level,'summary':summary,'detected_red_flags':flags,'verification_steps':_LOCAL_VERIFICATION_STEPS.get(lang,_LOCAL_VERIFICATION_STEPS['English']),'recommended_actions':_LOCAL_RECOMMENDED_ACTIONS.get(lang,_LOCAL_RECOMMENDED_ACTIONS['English']),'limitations':_LOCAL_LIMITATIONS.get(lang,_LOCAL_LIMITATIONS['English']),'analysis_mode':'Deterministic heuristic (Groq key missing)'}
 async def analyze_safely(text,language='English'):
  lang=normalize_language(language)
  if ai.is_configured():
@@ -286,20 +320,21 @@ def progress(authorization:Optional[str]=Header(None)):
 NON_RELATED_REPLY='It is a non related topic sorry'
 SAFETY_TOPIC_PATTERN=re.compile(r'\b(scam|fraud|safe|safety|invest|investment|investor|stock|stocks|share|shares|crypto|bitcoin|trading|broker|advisor|adviser|platform|app|apk|link|url|domain|website|phishing|vishing|impersonat|ponzi|pyramid|mlm|pump|dump|sebi|rbi|sachet|scores|cyber|cybercrime|1930|police|bank|upi|qr|payment|transfer|deposit|withdraw|withdrawal|refund|otp|pin|cvv|password|credential|anydesk|screen.?share|remote|telegram|whatsapp|guaranteed|returns|profit|bonus|verify|verification|report|evidence|scamshield)\b',re.I)
 _INDIC_SAFETY_KEYWORDS=(
- # Hindi
- 'धोखा','धोखाधड़ी','स्कैम','निवेश','सुरक्षित','सुरक्षा','शेयर','क्रिप्टो','ब्रोकर','सलाहकार','ओटीपी','पिन','पासवर्ड','यूपीआई','भुगतान','बैंक','सेबी','आरबीआई','साइबर','पैसे','पैसा','खाता','लिंक','ऐप','गारंटी','रिटर्न','लाभ','जांच','शिकायत','ट्रेडिंग',
- # Kannada
- 'ವಂಚನೆ','ಸ್ಕ್ಯಾಮ್','ಹೂಡಿಕೆ','ಸುರಕ್ಷಿತ','ಸುರಕ್ಷತೆ','ಶೇರು','ಕ್ರಿಪ್ಟೋ','ಬ್ರೋಕರ್','ಸಲಹೆಗಾರ','ಒಟಿಪಿ','ಪಿನ್','ಪಾಸ್‌ವರ್ಡ್','ಯುಪಿಐ','ಪಾವತಿ','ಬ್ಯಾಂಕ್','ಸೆಬಿ','ಆರ್‌ಬಿಐ','ಸೈಬರ್','ಹಣ','ಖಾತೆ','ಲಿಂಕ್','ಆ್ಯಪ್','ಖಚಿತ','ಲಾಭ','ಪರಿಶೀಲನೆ','ದೂರು','ಟ್ರೇಡಿಂಗ್',
- # Telugu
- 'మోసం','స్కామ్','పెట్టుబడి','సురక్షిత','భద్రత','షేర్','క్రిప్టో','బ్రోకర్','సలహాదారు','ఓటీపీ','పిన్','పాస్‌వర్డ్','యూపీఐ','చెల్లింపు','బ్యాంక్','సెబీ','ఆర్బీఐ','సైబర్','డబ్బు','ఖాతా','లింక్','యాప్','హామీ','లాభం','ధృవీకరణ','ఫిర్యాదు','ట్రేడింగ్',
- # Tamil
- 'மோசடி','ஸ்கேம்','முதலீடு','பாதுகாப்பு','பாதுகாப்பான','பங்கு','கிரிப்டோ','தரகர்','ஆலோசகர்','ஓடிபி','பின்','கடவுச்சொல்','யூபிஐ','பணம்','வங்கி','செபி','ஆர்பிஐ','சைபர்','கணக்கு','இணைப்பு','செயலி','உறுதி','லாபம்','சரிபார்ப்பு','புகார்','வர்த்தகம்',
- # Malayalam
- 'തട്ടിപ്പ്','സ്കാം','നിക്ഷേപം','സുരക്ഷിത','സുരക്ഷ','ഓഹരി','ക്രിപ്റ്റോ','ബ്രോക്കർ','ഉപദേഷ്ടാവ്','ഒടിപി','പിൻ','പാസ്‌വേഡ്','യുപിഐ','പണം','ബാങ്ക്','സെബി','ആർബിഐ','സൈബർ','അക്കൗണ്ട്','ലിങ്ക്','ആപ്പ്','ഉറപ്പായ','ലാഭം','പരിശോധന','പരാതി','ട്രേഡിംഗ്',
+ # Hindi & Hinglish
+ 'धोखा','धोखाधड़ी','स्कैम','निवेश','सुरक्षित','सुरक्षा','शेयर','क्रिप्टो','ब्रोकर','सलाहकार','ओटीपी','पिन','पासवर्ड','यूपीआई','भुगतान','बैंक','सेबी','आरबीआई','साइबर','पैसे','पैसा','खाता','लिंक','ऐप','गारंटी','रिटर्न','लाभ','जांच','शिकायत','ट्रेडिंग','फर्जी','नकली','रकम','बोनस','रिफंड','निकासी','पुलिस','हेल्पलाइन','dhokha','nivesh','farzi','nakli','surakshit','paise','khata',
+ # Kannada & Kanglish
+ 'ವಂಚನೆ','ಸ್ಕ್ಯಾಮ್','ಹೂಡಿಕೆ','ಸುರಕ್ಷಿತ','ಸುರಕ್ಷತೆ','ಶೇರು','ಕ್ರಿಪ್ಟೋ','ಬ್ರೋಕರ್','ಸಲಹೆಗಾರ','ಒಟಿಪಿ','ಪಿನ್','ಪಾಸ್‌ವರ್ಡ್','ಯುಪಿಐ','ಪಾವತಿ','ಬ್ಯಾಂಕ್','ಸೆಬಿ','ಆರ್‌ಬಿಐ','ಸೈಬರ್','ಹಣ','ಖಾತೆ','ಲಿಂಕ್','ಆ್ಯಪ್','ಖಚಿತ','ಲಾಭ','ಪರಿಶೀಲನೆ','ದೂರು','ಟ್ರೇಡಿಂಗ್','ನಕಲಿ','ಪೊಲೀಸ್','ಮರುಪಾವತಿ','vanchane','hudike','hana',
+ # Telugu & Tenglish
+ 'మోసం','స్కామ్','పెట్టుబడి','సురక్షిత','భద్రత','షేర్','క్రిప్టో','బ్రోకర్','సలహాదారు','ఓటీపీ','పిన్','పాస్‌వర్డ్','యూపీఐ','చెల్లింపు','బ్యాంక్','సెబీ','ఆర్బీఐ','సైబర్','డబ్బు','ఖాతా','లింక్','యాప్','హామీ','లాభం','ధృవీకరణ','ఫిర్యాదు','ట్రేడింగ్','నకిలీ','పోలీసు','mosam','pettubadi','dabbu',
+ # Tamil & Tanglish
+ 'மோசடி','ஸ்கேம்','முதலீடு','பாதுகாப்பு','பாதுகாப்பான','பங்கு','கிரிப்டோ','தரகர்','ஆலோசகர்','ஓடிபி','பின்','கடவுச்சொல்','யூபிஐ','பணம்','வங்கி','செபி','ஆர்பிஐ','சைபர்','கணக்கு','இணைப்பு','செயலி','உறுதி','லாபம்','சரிபார்ப்பு','புகார்','வர்த்தகம்','போலி','காவல்துறை','mosadi','panam','muthaleedu',
+ # Malayalam & Manglish
+ 'തട്ടിപ്പ്','സ്കാം','നിക്ഷേപം','സുരക്ഷിത','സുരക്ഷ','ഓഹരി','ക്രിപ്റ്റോ','ബ്രോക്കർ','ഉപദേഷ്ടാവ്','ഒടിപി','പിൻ','പാസ്‌വേഡ്','യുപിഐ','പണം','ബാങ്ക്','സെബി','ആർബിഐ','സൈബർ','അക്കൗണ്ട്','ലിങ്ക്','ആപ്പ്','ഉറപ്പായ','ലാഭം','പരിശോധന','പരാതി','ട്രേഡിംഗ്','വ്യാജ','പോലീസ്','thattippu','nivesham',
 )
 def is_related_safety_topic(message:str)->bool:
  text=message or ''
- return bool(SAFETY_TOPIC_PATTERN.search(text)) or any(k in text for k in _INDIC_SAFETY_KEYWORDS)
+ lowered=text.lower()
+ return bool(SAFETY_TOPIC_PATTERN.search(text)) or any(k in text or k in lowered for k in _INDIC_SAFETY_KEYWORDS)
 @app.post('/api/v1/chat/message')
 async def chat(v:Chat,authorization:Optional[str]=Header(None)):
  u=current_user(authorization); sid=v.session_id or str(uuid.uuid4()); lang=normalize_language(v.language)
@@ -307,12 +342,18 @@ async def chat(v:Chat,authorization:Optional[str]=Header(None)):
   c=db(); found=c.execute('select 1 from chat_sessions where id=? and user_id=?',(sid,u)).fetchone(); c.close()
   if not found: raise HTTPException(404,'Chat session not found.')
  lower=v.message.lower(); related=is_related_safety_topic(v.message)
- answer={'Kannada':'ಹಣ ಕಳುಹಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಮೂಲಗಳಿಂದ ಸ್ವತಂತ್ರವಾಗಿ ಪರಿಶೀಲಿಸಿ. OTP, PIN ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.','Hindi':'पैसे भेजने से पहले आधिकारिक स्रोतों से स्वतंत्र रूप से जाँचें। OTP, PIN या पासवर्ड साझा न करें।','Telugu':'డబ్బు పంపే ముందు అధికారిక వనరుల ద్వారా స్వతంత్రంగా ధృవీకరించండి. OTP, PIN లేదా పాస్‌వర్డ్ పంచుకోవద్దు.','Tamil':'பணம் அனுப்பும் முன் அதிகாரப்பூர்வ ஆதாரங்களில் சரிபார்க்கவும். OTP, PIN அல்லது கடவுச்சொல்லைப் பகிர வேண்டாம்.','Malayalam':'പണം അയയ്ക്കുന്നതിന് മുമ്പ് ഔദ്യോഗിക ഉറവിടങ്ങളിൽ പരിശോധിക്കുക. OTP, PIN, പാസ്‌വേഡ് എന്നിവ പങ്കിടരുത്.'}.get(lang,'Pause before acting. Verify the entity independently through official SEBI or RBI resources. Never share an OTP, PIN, password, or remote access. If you have already transferred funds, contact your bank immediately and call India’s cyber fraud helpline at 1930. I can help explain general safety steps, but I cannot verify a specific person or provide investment advice.')
+ answer={
+  'Kannada':'ಹಣ ಕಳುಹಿಸುವ ಮೊದಲು ಅಧಿಕೃತ SEBI ಅಥವಾ RBI ಮೂಲಗಳಿಂದ ಸ್ವತಂತ್ರವಾಗಿ ಪರಿಶೀಲಿಸಿ. OTP, PIN ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ. ಈಗಾಗಲೇ ಹಣ ಕಳುಹಿಸಿದ್ದರೆ ಬ್ಯಾಂಕ್‌ಗೆ ತಕ್ಷಣ ತಿಳಿಸಿ ಮತ್ತು 1930 (cybercrime.gov.in) ಗೆ ದೂರು ನೀಡಿ.',
+  'Hindi':'पैसे भेजने से पहले आधिकारिक SEBI या RBI स्रोतों से स्वतंत्र रूप से जाँचें। OTP, PIN या पासवर्ड साझा न करें। यदि पैसे भेज दिए हैं तो तुरंत अपने बैंक को सूचित करें और 1930 (cybercrime.gov.in) पर रिपोर्ट करें।',
+  'Telugu':'డబ్బు పంపే ముందు అధికారిక SEBI లేదా RBI వనరుల ద్వారా స్వతంత్రంగా ధృవీకరించండి. OTP, PIN లేదా పాస్‌వర్డ్ పంచుకోవద్దు. ఇప్పటికే డబ్బు పంపితే వెంటనే మీ బ్యాంక్‌కు తెలియజేసి 1930 (cybercrime.gov.in) లో ఫిర్యాదు చేయండి.',
+  'Tamil':'பணம் அனுப்பும் முன் அதிகாரப்பூர்வ SEBI அல்லது RBI ஆதாரங்களில் சுயாதீனமாகச் சரிபார்க்கவும். OTP, PIN அல்லது கடவுச்சொல்லைப் பகிர வேண்டாம். ஏற்கனவே பணம் அனுப்பியிருந்தால் உடனே வங்கிக்குத் தெரிவித்து 1930 (cybercrime.gov.in) இல் புகார் செய்யவும்.',
+  'Malayalam':'പണം അയയ്ക്കുന്നതിന് മുമ്പ് ഔദ്യോഗിക SEBI അല്ലെങ്കിൽ RBI ഉറവിടങ്ങളിൽ സ്വതന്ത്രമായി പരിശോധിക്കുക. OTP, PIN, പാസ്‌വേഡ് എന്നിവ പങ്കിടരുത്. ഇതിനകം പണം അയച്ചിട്ടുണ്ടെങ്കിൽ ഉടൻ ബാങ്കിൽ അറിയിച്ച് 1930 (cybercrime.gov.in) ൽ പരാതി നൽകുക.',
+ }.get(lang,'Pause before acting. Verify the entity independently through official SEBI or RBI resources. Never share an OTP, PIN, password, or remote access. If you have already transferred funds, contact your bank immediately and call India’s cyber fraud helpline at 1930. I can help explain general safety steps, but I cannot verify a specific person or provide investment advice.')
  if not related: answer=NON_RELATED_REPLY
  mode='Groq ('+ai.MODEL+')' if ai.is_configured() else 'Deterministic safety guidance fallback; Groq API key missing'
  if ai.is_configured():
   try: answer=await ai.chat_with_groq(v.message,lang)
-  except Exception: answer=(NON_RELATED_REPLY if not related else 'Groq is temporarily unavailable. '+answer); mode='Deterministic safety guidance fallback; Groq request failed'
+  except Exception: answer=(NON_RELATED_REPLY if not related else answer); mode='Deterministic safety guidance fallback; Groq request failed'
  if answer.strip()!=NON_RELATED_REPLY and any(x in lower for x in ['stock','share','crypto','buy','invest','स्टॉक','शेयर','क्रिप्टो','निवेश','ಹೂಡಿಕೆ','ಶೇರು','ಕ್ರಿಪ್ಟೋ','షేర్','క్రిప్టో','పెట్టుబడి','பங்கு','கிரிப்டோ','முதலீடு','ഓഹരി','ക്രിപ്റ്റോ','നിക്ഷേപം']) and 'cannot recommend' not in answer.lower() and _LOCAL_INVEST_DISCLAIMER[lang].strip() not in answer: answer+=_LOCAL_INVEST_DISCLAIMER[lang]
  c=db()
  if not v.session_id: c.execute('insert into chat_sessions values(?,?,?,?,?,?)',(sid,u,v.message[:48],lang,now(),now()))

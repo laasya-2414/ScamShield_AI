@@ -75,25 +75,68 @@ def current_user(authorization: Optional[str]):
  token=(authorization or '').removeprefix('Bearer ').strip(); c=db(); row=c.execute('select user_id from auth_sessions where token=?',(token,)).fetchone(); c.close()
  if not row: raise HTTPException(401,'Sign in to save this information.')
  return row['user_id']
-class Analyze(BaseModel): text:str=Field(min_length=3,max_length=20000)
+SUPPORTED_LANGUAGES=('English','Kannada','Hindi','Telugu','Tamil','Malayalam')
+_LANG_LOOKUP={l.lower():l for l in SUPPORTED_LANGUAGES}
+TESSERACT_LANGS={'English':'eng','Kannada':'kan+eng','Hindi':'hin+eng','Telugu':'tel+eng','Tamil':'tam+eng','Malayalam':'mal+eng'}
+def normalize_language(language:Optional[str])->str:
+ if not language: return 'English'
+ return _LANG_LOOKUP.get(language.strip().lower(),'English')
+class Analyze(BaseModel): text:str=Field(min_length=3,max_length=20000); language:str='English'
 class Register(BaseModel): name:str; email:str; password:str
 class Login(BaseModel): email:str; password:str
 class Verify(BaseModel): name:str=''; url:str; registration_id:str=''
 class Chat(BaseModel): message:str; session_id:Optional[str]=None; language:str='English'
 class ProfilePatch(BaseModel): full_name:Optional[str]=None; preferred_language:Optional[str]=None
-def assess(text):
- t=text.lower(); checks=[('Urgency & scarcity',r'\b(today|today only|act now|limited time|urgent|last chance|within \d+ hours|pay now)\b'),('Guaranteed returns',r'\b(guaranteed|risk.free|fixed returns?|\d{2,}%\s*(daily|weekly|monthly|in \d+ days))\b'),('Credential harvesting',r'\b(otp|cvv|pin|password|screen share|anydesk|remote access)\b'),('Payment pressure',r'\b(upi|crypto|wallet|transfer|deposit|personal account)\b'),('Unregistered advice',r'\b(insider tip|secret tip|sure shot|exclusive signal)\b'),('Regulator impersonation',r'\b(sebi|rbi|regulator|bank official)\b'),('Suspicious links',r'https?://[^\s]+|\b(bit\.ly|tinyurl|t\.me)\b'),('Private-channel pressure',r'\b(whatsapp|telegram|private group|vip group)\b'),('Emotional manipulation',r'\b(don.t miss|fomo|wealth guaranteed|financial freedom)\b'),('Template anomalies',r'\b(congratulations winner|dear customer|claim your bonus)\b')]
- flags=[]; score=5
+_INDIC_SCAM_CHECKS=[
+ ('Urgency & scarcity',('आज ही','तुरंत','अंतिम मौका','अभी भुगतान','ಈಗಲೇ','ಇಂದೇ','ಕೊನೆಯ ಅವಕಾಶ','ತಕ್ಷಣ','వెంటనే','ఈరోజే','చివరి అవకాశం','ఉடனே','இன்றே','கடைசி வாய்ப்பு','ഉടൻ','ഇന്ന് തന്നെ','അവസാന അവസരം')),
+ ('Guaranteed returns',('गारंटी','गारंटीड','निश्चित रिटर्न','बिना जोखिम','ಪಕ್ಕಾ ಲಾಭ','ಖಚಿತ ಲಾಭ','ಗ್ಯಾರಂಟಿ','హామీ','ఖచ్చితమైన లాభం','గారంటీ','உறுதியான லாபம்','உத்தரவாதம்','உறுதி','ഉറപ്പായ ലാഭം','ഗ്യാരണ്ടി')),
+ ('Credential harvesting',('ओटीपी','पासवर्ड','पिन','ओटीपी भेजें','ಒಟಿಪಿ','ಪಾಸ್‌ವರ್ಡ್','ಪಿನ್','ఓటీపీ','పాస్‌వర్డ్','పిన్','ஓடிபி','கடவுச்சொல்','பின்','ഒടിപി','പാസ്‌വേഡ്','പിൻ')),
+ ('Payment pressure',('यूपीआई','पैसे भेजें','जमा करें','भुगतान','ಹಣ ಕಳುಹಿಸಿ','ಠೇವಣಿ','ಯುಪಿಐ','డబ్బు పంపండి','డిపాజిట్','యూపీఐ','பணம் அனுப்ப','வைப்பு','யூபிஐ','പണം അയയ്ക്കുക','നിക്ഷേപം','യുപിഐ')),
+ ('Unregistered advice',('गुप्त टिप','पक्का टिप','ಒಳಗಿನ ಮಾಹಿತಿ','రహస్య చిట్కా','ரகசிய குறிப்பு','രഹസ്യ ടിപ്പ്')),
+ ('Regulator impersonation',('सेबी','आरबीआई','बैंक अधिकारी','ಸೆಬಿ','ಆರ್‌ಬಿಐ','ಬ್ಯಾಂಕ್ ಅಧಿಕಾರಿ','సెబీ','ఆర్బీఐ','బ్యాంక్ అధికారి','செபி','ஆர்பிஐ','வங்கி அதிகாரி','സെബി','ആർബിഐ','ബാങ്ക് ഉദ്യോഗസ്ഥൻ')),
+ ('Private-channel pressure',('टेलीग्राम','व्हाट्सऐप','वीआईपी ग्रुप','ಟೆಲಿಗ್ರಾಂ','ವಾಟ್ಸಾಪ್','టెలిగ్రామ్','వాట్సాప్','டெலிகிராம்','வாட்ஸ்அப்','ടെലിഗ്രാം','വാട്ട്സാപ്പ്')),
+]
+_INDIC_FALLBACK_SUMMARY={
+ 'Kannada':'{n} ಎಚ್ಚರಿಕೆ ಮಾದರಿಗಳು ಕಂಡುಬಂದಿವೆ. ಇದು ನಿಯಮ-ಆಧಾರಿತ ಪ್ರಾಥಮಿಕ ಮೌಲ್ಯಮಾಪನವಾಗಿದೆ, ವಂಚನೆ ಅಥವಾ ವಿಶ್ವಾಸಾರ್ಹತೆಯ ಅಂತಿಮ ತೀರ್ಮಾನವಲ್ಲ.',
+ 'Hindi':'{n} चेतावनी पैटर्न पाए गए। यह नियम-आधारित प्रारंभिक मूल्यांकन है, धोखाधड़ी या वैधता का अंतिम निर्णय नहीं है।',
+ 'Telugu':'{n} హెచ్చరిక నమూనాలు గుర్తించబడ్డాయి. ఇది నియమ ఆధారిత ప్రాథమిక అంచనా మాత్రమే, మోసం లేదా నిజాయితీపై తుది నిర్ణయం కాదు.',
+ 'Tamil':'{n} எச்சரிக்கை வடிவங்கள் கண்டறியப்பட்டன. இது விதி அடிப்படையிலான ஆரம்ப மதிப்பீடு மட்டுமே, மோசடி அல்லது நம்பகத்தன்மையின் இறுதி முடிவு அல்ல.',
+ 'Malayalam':'{n} മുന്നറിയിപ്പ് പാറ്റേണുകൾ കണ്ടെത്തി. ഇത് നിയമം അടിസ്ഥാനമാക്കിയ പ്രാഥമിക വിലയിരുത്തലാണ്, തട്ടിപ്പോ വിശ്വാസ്യതയോ സംബന്ധിച്ച അന്തിമ തീരുമാനമല്ല.',
+}
+_LOCAL_INVEST_DISCLAIMER={
+ 'Kannada':' ನಾನು ನಿರ್ದಿಷ್ಟ ಶೇರುಗಳು, ಫಂಡ್‌ಗಳು ಅಥವಾ ಕ್ರಿಪ್ಟೋ ಆಸ್ತಿಗಳನ್ನು ಶಿಫಾರಸು ಮಾಡಲಾರೆ.',
+ 'Hindi':' मैं किसी विशेष स्टॉक, फंड या क्रिप्टो संपत्ति की सिफारिश नहीं कर सकता।',
+ 'Telugu':' నేను ప్రత్యేకమైన షేర్లు, ఫండ్‌లు లేదా క్రిప్టో ఆస్తులను సిఫారసు చేయలేను.',
+ 'Tamil':' குறிப்பிட்ட பங்குகள், நிதிகள் அல்லது கிரிப்டோ சொத்துக்களை நான் பரிந்துரைக்க முடியாது.',
+ 'Malayalam':' പ്രത്യേക ഓഹരികളോ ഫണ്ടുകളോ ക്രിപ്റ്റോ ആസ്തികളോ എനിക്ക് ശുപാർശ ചെയ്യാനാവില്ല.',
+ 'English':' I cannot recommend specific stocks, funds, or crypto assets.',
+}
+def assess(text,language='English'):
+ lang=normalize_language(language)
+ checks=[('Urgency & scarcity',r'\b(today|today only|act now|limited time|urgent|last chance|within \d+ hours|pay now)\b'),('Guaranteed returns',r'\b(guaranteed|risk.free|fixed returns?|\d{2,}%\s*(daily|weekly|monthly|in \d+ days))\b'),('Credential harvesting',r'\b(otp|cvv|pin|password|screen share|anydesk|remote access)\b'),('Payment pressure',r'\b(upi|crypto|wallet|transfer|deposit|personal account)\b'),('Unregistered advice',r'\b(insider tip|secret tip|sure shot|exclusive signal)\b'),('Regulator impersonation',r'\b(sebi|rbi|regulator|bank official)\b'),('Suspicious links',r'https?://[^\s]+|\b(bit\.ly|tinyurl|t\.me)\b'),('Private-channel pressure',r'\b(whatsapp|telegram|private group|vip group)\b'),('Emotional manipulation',r'\b(don.t miss|fomo|wealth guaranteed|financial freedom)\b'),('Template anomalies',r'\b(congratulations winner|dear customer|claim your bonus)\b')]
+ weights={'Urgency & scarcity':18,'Guaranteed returns':24,'Credential harvesting':25,'Payment pressure':15}
+ explanations={'Urgency & scarcity':'Pressure to act quickly limits independent checks.','Guaranteed returns':'Investments carry risk; high fixed returns are a major warning sign.','Credential harvesting':'Never share authentication secrets or allow remote access.','Suspicious links':'Open links only after checking the official domain independently.'}
+ flags=[]; seen=set(); score=5
  for cat,pat in checks:
   m=re.search(pat,text,re.I)
-  if m: score+= {'Urgency & scarcity':18,'Guaranteed returns':24,'Credential harvesting':25,'Payment pressure':15}.get(cat,13); flags.append({'phrase':m.group(0),'category':cat,'explanation':{'Urgency & scarcity':'Pressure to act quickly limits independent checks.','Guaranteed returns':'Investments carry risk; high fixed returns are a major warning sign.','Credential harvesting':'Never share authentication secrets or allow remote access.','Suspicious links':'Open links only after checking the official domain independently.'}.get(cat,'This pattern is commonly used to pressure or mislead investors.')})
+  if m:
+   seen.add(cat); score+=weights.get(cat,13)
+   flags.append({'phrase':m.group(0),'category':cat,'explanation':explanations.get(cat,'This pattern is commonly used to pressure or mislead investors.')})
+ for cat,phrases in _INDIC_SCAM_CHECKS:
+  if cat in seen: continue
+  hit=next((p for p in phrases if p in text),None)
+  if hit:
+   seen.add(cat); score+=weights.get(cat,13)
+   flags.append({'phrase':hit,'category':cat,'explanation':explanations.get(cat,'This pattern is commonly used to pressure or mislead investors.')})
  score=min(100,score); level='LOW' if score<25 else 'MEDIUM' if score<50 else 'HIGH' if score<75 else 'CRITICAL'
- return {'risk_score':score,'risk_level':level,'summary':f'{len(flags)} warning pattern(s) detected. This is a rule-based initial assessment, not a determination of fraud or legitimacy.','detected_red_flags':flags,'verification_steps':['Search the entity on the official SEBI intermediary directory; do not use links supplied by the sender.','Contact your bank or broker using a number from its official website.'],'recommended_actions':['Do not share OTPs, PINs, passwords, or remote access.','Do not transfer money until independently verified.','Preserve messages and transaction references.'],'limitations':'AI-generated analysis is an initial risk assessment, not a definitive determination of fraud or legitimacy.','analysis_mode':'Deterministic heuristic (Groq key missing)'}
-async def analyze_safely(text):
+ summary=_INDIC_FALLBACK_SUMMARY.get(lang,'{n} warning pattern(s) detected. This is a rule-based initial assessment, not a determination of fraud or legitimacy.').format(n=len(flags))
+ return {'risk_score':score,'risk_level':level,'summary':summary,'detected_red_flags':flags,'verification_steps':['Search the entity on the official SEBI intermediary directory; do not use links supplied by the sender.','Contact your bank or broker using a number from its official website.'],'recommended_actions':['Do not share OTPs, PINs, passwords, or remote access.','Do not transfer money until independently verified.','Preserve messages and transaction references.'],'limitations':'AI-generated analysis is an initial risk assessment, not a definitive determination of fraud or legitimacy.','analysis_mode':'Deterministic heuristic (Groq key missing)'}
+async def analyze_safely(text,language='English'):
+ lang=normalize_language(language)
  if ai.is_configured():
-  try: return await ai.analyze_with_groq(text)
-  except Exception: return {**assess(text),'analysis_mode':'Deterministic heuristic (Groq unavailable; fallback used)'}
- return assess(text)
+  try: return await ai.analyze_with_groq(text,lang)
+  except Exception: return {**assess(text,lang),'analysis_mode':'Deterministic heuristic (Groq unavailable; fallback used)'}
+ return assess(text,lang)
 def activity(user,kind,title,detail=''):
  c=db(); c.execute('insert into activity values(?,?,?,?,?,?)',(str(uuid.uuid4()),user,kind,title,detail,now())); c.commit(); c.close()
 @app.get('/api/v1/health')
@@ -124,14 +167,16 @@ def delete_profile(authorization:Optional[str]=Header(None)):
 def patch_profile(v:ProfilePatch,authorization:Optional[str]=Header(None)):
  u=current_user(authorization); c=db();
  if v.full_name: c.execute('update profiles set full_name=?,updated_at=? where id=?',(v.full_name,now(),u))
- if v.preferred_language: c.execute('update profiles set preferred_language=?,updated_at=? where id=?',(v.preferred_language,now(),u))
+ if v.preferred_language:
+  lang=normalize_language(v.preferred_language)
+  c.execute('update profiles set preferred_language=?,updated_at=? where id=?',(lang,now(),u))
  c.commit(); c.close(); return profile(authorization)
 @app.post('/api/v1/analyze/text')
 async def analyze(v:Analyze,authorization:Optional[str]=Header(None)):
- u=current_user(authorization); result=await analyze_safely(v.text); rid=str(uuid.uuid4()); c=db(); c.execute('insert into analysis_reports values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(rid,u,'text',v.text,'','',result['risk_score'],result['risk_level'],result['summary'],json.dumps(result['detected_red_flags']),json.dumps(result['verification_steps']),json.dumps(result['recommended_actions']),result['analysis_mode'],now())); c.commit(); c.close(); activity(u,'scan',f'{result["risk_level"]} risk content scan',str(result['risk_score'])+' / 100'); return {'id':rid,**result,'created_at':now()}
+ u=current_user(authorization); lang=normalize_language(v.language); result=await analyze_safely(v.text,lang); rid=str(uuid.uuid4()); c=db(); c.execute('insert into analysis_reports values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(rid,u,'text',v.text,'','',result['risk_score'],result['risk_level'],result['summary'],json.dumps(result['detected_red_flags']),json.dumps(result['verification_steps']),json.dumps(result['recommended_actions']),result['analysis_mode'],now())); c.commit(); c.close(); activity(u,'scan',f'{result["risk_level"]} risk content scan',str(result['risk_score'])+' / 100'); return {'id':rid,**result,'language':lang,'created_at':now()}
 @app.post('/api/v1/analyze/file')
-async def analyze_file(file:UploadFile=File(...),ocr_text:str=Form(''),authorization:Optional[str]=Header(None)):
- u=current_user(authorization); data=await file.read(10*1024*1024+1)
+async def analyze_file(file:UploadFile=File(...),ocr_text:str=Form(''),language:str=Form('English'),authorization:Optional[str]=Header(None)):
+ u=current_user(authorization); lang=normalize_language(language); data=await file.read(10*1024*1024+1)
  if len(data)>10*1024*1024: raise HTTPException(413,'Maximum file size is 10 MB.')
  ext=Path(file.filename or '').suffix.lower()
  if not ext and file.content_type:
@@ -154,19 +199,24 @@ async def analyze_file(file:UploadFile=File(...),ocr_text:str=Form(''),authoriza
    img.verify()
   except Exception:
    raise HTTPException(422,'The uploaded image appears corrupted or unreadable.')
+  tess_lang=TESSERACT_LANGS.get(lang,'eng')
   try:
    from PIL import Image
    import pytesseract
-   text=pytesseract.image_to_string(Image.open(io.BytesIO(data))); mode='Local OCR'; ocr_attempted=True
+   try:
+    text=pytesseract.image_to_string(Image.open(io.BytesIO(data)),lang=tess_lang)
+   except Exception:
+    text=pytesseract.image_to_string(Image.open(io.BytesIO(data)),lang='eng')
+   mode='Local OCR'; ocr_attempted=True
   except Exception: mode='OCR unavailable'
   if not text.strip() and ocr_text.strip():
-   text=ocr_text.strip()[:20000]; mode='Browser OCR (Tesseract.js)'; ocr_attempted=True
+   text=ocr_text.strip()[:20000]; mode=f'Browser OCR (Tesseract.js, {lang})'; ocr_attempted=True
  if not text.strip():
   detail='No readable text was found in the image. Upload a clearer screenshot or paste the text directly.' if ocr_attempted else 'No readable text was extracted. Enable browser OCR or upload a text file.'
   raise HTTPException(422,detail)
- result=await analyze_safely(text); result['analysis_mode']=result['analysis_mode']+'; '+mode
+ result=await analyze_safely(text,lang); result['analysis_mode']=result['analysis_mode']+'; '+mode
  fname=file.filename or ('screenshot'+ext)
- rid=str(uuid.uuid4()); c=db(); c.execute('insert into analysis_reports values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(rid,u,ext[1:],text,text,fname,result['risk_score'],result['risk_level'],result['summary'],json.dumps(result['detected_red_flags']),json.dumps(result['verification_steps']),json.dumps(result['recommended_actions']),result['analysis_mode'],now())); c.commit(); c.close(); activity(u,'scan',f'Analyzed {fname}',result['risk_level']); return {'id':rid,**result,'extracted_text':text}
+ rid=str(uuid.uuid4()); c=db(); c.execute('insert into analysis_reports values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(rid,u,ext[1:],text,text,fname,result['risk_score'],result['risk_level'],result['summary'],json.dumps(result['detected_red_flags']),json.dumps(result['verification_steps']),json.dumps(result['recommended_actions']),result['analysis_mode'],now())); c.commit(); c.close(); activity(u,'scan',f'Analyzed {fname}',result['risk_level']); return {'id':rid,**result,'language':lang,'extracted_text':text}
 @app.get('/api/v1/analyses')
 def analyses(search:str='',risk_level:str='',page:int=1,authorization:Optional[str]=Header(None)):
  u=current_user(authorization); c=db(); rows=c.execute('select id,input_type,original_text,risk_score,risk_level,summary,created_at from analysis_reports where user_id=? and (?="" or risk_level=?) and (?="" or original_text like ?) order by created_at desc limit 30 offset ?',(u,risk_level,risk_level,search,'%'+search+'%',(max(1,page)-1)*30)).fetchall(); c.close(); return [dict(r) for r in rows]
@@ -204,12 +254,12 @@ def verify_history(authorization:Optional[str]=Header(None)):
  u=current_user(authorization); c=db(); x=c.execute('select * from platform_verifications where user_id=? order by created_at desc limit 20',(u,)).fetchall(); c.close(); return [dict(i) for i in x]
 @app.get('/api/v1/dashboard/summary')
 def dashboard(authorization:Optional[str]=Header(None)):
- u=current_user(authorization); c=db(); total=c.execute('select count(*) from analysis_reports where user_id=?',(u,)).fetchone()[0]; high=c.execute("select count(*) from analysis_reports where user_id=? and risk_level in ('HIGH','CRITICAL')",(u,)).fetchone()[0]; low=c.execute("select count(*) from analysis_reports where user_id=? and risk_level='LOW'",(u,)).fetchone()[0]; platforms=c.execute('select count(*) from platform_verifications where user_id=?',(u,)).fetchone()[0]; completed=c.execute("select count(*) from user_learning_progress where user_id=? and status='completed'",(u,)).fetchone()[0]; dist={r['risk_level']:r['n'] for r in c.execute('select risk_level,count(*) n from analysis_reports where user_id=? group by risk_level',(u,))}; p=c.execute('select full_name from profiles where id=?',(u,)).fetchone(); rec=c.execute('select kind,title,detail,created_at from activity where user_id=? order by created_at desc limit 6',(u,)).fetchall();
+ u=current_user(authorization); c=db(); total=c.execute('select count(*) from analysis_reports where user_id=?',(u,)).fetchone()[0]; high=c.execute("select count(*) from analysis_reports where user_id=? and risk_level in ('HIGH','CRITICAL')",(u,)).fetchone()[0]; low=c.execute("select count(*) from analysis_reports where user_id=? and risk_level='LOW'",(u,)).fetchone()[0]; platforms=c.execute('select count(*) from platform_verifications where user_id=?',(u,)).fetchone()[0]; completed=c.execute("select count(*) from user_learning_progress where user_id=? and status='completed'",(u,)).fetchone()[0]; dist={r['risk_level']:r['n'] for r in c.execute('select risk_level,count(*) n from analysis_reports where user_id=? group by risk_level',(u,))}; p=c.execute('select full_name,preferred_language from profiles where id=?',(u,)).fetchone(); rec=c.execute('select kind,title,detail,created_at from activity where user_id=? order by created_at desc limit 6',(u,)).fetchall();
  from datetime import date,timedelta
  series=[]
  for n in range(6,-1,-1):
   day=date.today()-timedelta(days=n); count=c.execute('select count(*) from analysis_reports where user_id=? and date(created_at)=?',(u,day.isoformat())).fetchone()[0]; vcount=c.execute('select count(*) from platform_verifications where user_id=? and date(created_at)=?',(u,day.isoformat())).fetchone()[0]; series.append({'day':day.strftime('%a'),'count':count,'verify_count':vcount})
- c.close(); return {'name':p['full_name'],'metrics':{'analyzed':total,'high_risk':high,'low_risk':low,'platforms_checked':platforms,'lessons_completed':completed,'lessons_total':10},'risk_distribution':dist,'weekly_scans':series,'recent_activity':[dict(i) for i in rec],'service_status':{'analysis':'Groq AI active (with rule-based fallback)' if ai.is_configured() else 'Rule-based fallback active','groq':ai.status(),'registry':'Not connected'}}
+ c.close(); return {'name':p['full_name'],'preferred_language':normalize_language(p['preferred_language']),'metrics':{'analyzed':total,'high_risk':high,'low_risk':low,'platforms_checked':platforms,'lessons_completed':completed,'lessons_total':10},'risk_distribution':dist,'weekly_scans':series,'recent_activity':[dict(i) for i in rec],'service_status':{'analysis':'Groq AI active (with rule-based fallback)' if ai.is_configured() else 'Rule-based fallback active','groq':ai.status(),'registry':'Not connected'}}
 LESSONS=[('investing-basics','Investing basics & risk vs return','Understand the relationship between possible returns and risk.'),('regulated-markets','How regulated stock markets work','Learn the role of exchanges, brokers, and regulators.'),('scam-overview','Common investment scams','Recognize common fraud patterns before sending money.'),('ponzi-pyramid','Ponzi, pyramid & MLM schemes','Spot unsustainable recruitment and payout models.'),('fake-trading-apps','Fake trading apps & cloned portals','Check apps and broker portals using trusted sources.'),('phishing-vishing','Phishing, vishing & impersonation','Identify messages that misuse authority or steal credentials.'),('social-pump-dump','Social media pump-and-dump fraud','Understand coordinated hype and private group pressure.'),('upi-safety','UPI, QR codes & payment safety','Use payment tools safely and protect authentication secrets.'),('online-hygiene','Safe online investment hygiene','Build habits for safer online financial decisions.'),('cybersecurity','Personal financial cybersecurity','Protect accounts, devices, and recovery channels.')]
 @app.get('/api/v1/education/lessons')
 def lessons(authorization:Optional[str]=Header(None)):
@@ -235,26 +285,39 @@ def progress(authorization:Optional[str]=Header(None)):
  u=current_user(authorization); c=db(); n=c.execute("select count(*) from user_learning_progress where user_id=? and status='completed'",(u,)).fetchone()[0]; c.close(); return {'completed':n,'total':10,'percentage':round(n*10)}
 NON_RELATED_REPLY='It is a non related topic sorry'
 SAFETY_TOPIC_PATTERN=re.compile(r'\b(scam|fraud|safe|safety|invest|investment|investor|stock|stocks|share|shares|crypto|bitcoin|trading|broker|advisor|adviser|platform|app|apk|link|url|domain|website|phishing|vishing|impersonat|ponzi|pyramid|mlm|pump|dump|sebi|rbi|sachet|scores|cyber|cybercrime|1930|police|bank|upi|qr|payment|transfer|deposit|withdraw|withdrawal|refund|otp|pin|cvv|password|credential|anydesk|screen.?share|remote|telegram|whatsapp|guaranteed|returns|profit|bonus|verify|verification|report|evidence|scamshield)\b',re.I)
+_INDIC_SAFETY_KEYWORDS=(
+ # Hindi
+ 'धोखा','धोखाधड़ी','स्कैम','निवेश','सुरक्षित','सुरक्षा','शेयर','क्रिप्टो','ब्रोकर','सलाहकार','ओटीपी','पिन','पासवर्ड','यूपीआई','भुगतान','बैंक','सेबी','आरबीआई','साइबर','पैसे','पैसा','खाता','लिंक','ऐप','गारंटी','रिटर्न','लाभ','जांच','शिकायत','ट्रेडिंग',
+ # Kannada
+ 'ವಂಚನೆ','ಸ್ಕ್ಯಾಮ್','ಹೂಡಿಕೆ','ಸುರಕ್ಷಿತ','ಸುರಕ್ಷತೆ','ಶೇರು','ಕ್ರಿಪ್ಟೋ','ಬ್ರೋಕರ್','ಸಲಹೆಗಾರ','ಒಟಿಪಿ','ಪಿನ್','ಪಾಸ್‌ವರ್ಡ್','ಯುಪಿಐ','ಪಾವತಿ','ಬ್ಯಾಂಕ್','ಸೆಬಿ','ಆರ್‌ಬಿಐ','ಸೈಬರ್','ಹಣ','ಖಾತೆ','ಲಿಂಕ್','ಆ್ಯಪ್','ಖಚಿತ','ಲಾಭ','ಪರಿಶೀಲನೆ','ದೂರು','ಟ್ರೇಡಿಂಗ್',
+ # Telugu
+ 'మోసం','స్కామ్','పెట్టుబడి','సురక్షిత','భద్రత','షేర్','క్రిప్టో','బ్రోకర్','సలహాదారు','ఓటీపీ','పిన్','పాస్‌వర్డ్','యూపీఐ','చెల్లింపు','బ్యాంక్','సెబీ','ఆర్బీఐ','సైబర్','డబ్బు','ఖాతా','లింక్','యాప్','హామీ','లాభం','ధృవీకరణ','ఫిర్యాదు','ట్రేడింగ్',
+ # Tamil
+ 'மோசடி','ஸ்கேம்','முதலீடு','பாதுகாப்பு','பாதுகாப்பான','பங்கு','கிரிப்டோ','தரகர்','ஆலோசகர்','ஓடிபி','பின்','கடவுச்சொல்','யூபிஐ','பணம்','வங்கி','செபி','ஆர்பிஐ','சைபர்','கணக்கு','இணைப்பு','செயலி','உறுதி','லாபம்','சரிபார்ப்பு','புகார்','வர்த்தகம்',
+ # Malayalam
+ 'തട്ടിപ്പ്','സ്കാം','നിക്ഷേപം','സുരക്ഷിത','സുരക്ഷ','ഓഹരി','ക്രിപ്റ്റോ','ബ്രോക്കർ','ഉപദേഷ്ടാവ്','ഒടിപി','പിൻ','പാസ്‌വേഡ്','യുപിഐ','പണം','ബാങ്ക്','സെബി','ആർബിഐ','സൈബർ','അക്കൗണ്ട്','ലിങ്ക്','ആപ്പ്','ഉറപ്പായ','ലാഭം','പരിശോധന','പരാതി','ട്രേഡിംഗ്',
+)
 def is_related_safety_topic(message:str)->bool:
- return bool(SAFETY_TOPIC_PATTERN.search(message or ''))
+ text=message or ''
+ return bool(SAFETY_TOPIC_PATTERN.search(text)) or any(k in text for k in _INDIC_SAFETY_KEYWORDS)
 @app.post('/api/v1/chat/message')
 async def chat(v:Chat,authorization:Optional[str]=Header(None)):
- u=current_user(authorization); sid=v.session_id or str(uuid.uuid4())
+ u=current_user(authorization); sid=v.session_id or str(uuid.uuid4()); lang=normalize_language(v.language)
  if v.session_id:
   c=db(); found=c.execute('select 1 from chat_sessions where id=? and user_id=?',(sid,u)).fetchone(); c.close()
   if not found: raise HTTPException(404,'Chat session not found.')
  lower=v.message.lower(); related=is_related_safety_topic(v.message)
- answer={'Kannada':'ಹಣ ಕಳುಹಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಮೂಲಗಳಿಂದ ಸ್ವತಂತ್ರವಾಗಿ ಪರಿಶೀಲಿಸಿ. OTP, PIN ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.','Hindi':'पैसे भेजने से पहले आधिकारिक स्रोतों से स्वतंत्र रूप से जाँचें। OTP, PIN या पासवर्ड साझा न करें।','Telugu':'డబ్బు పంపే ముందు అధికారిక వనరుల ద్వారా స్వతంత్రంగా ధృవీకరించండి. OTP, PIN లేదా పాస్‌వర్డ్ పంచుకోవద్దు.','Tamil':'பணம் அனுப்பும் முன் அதிகாரப்பூர்வ ஆதாரங்களில் சரிபார்க்கவும். OTP, PIN அல்லது கடவுச்சொல்லைப் பகிர வேண்டாம்.','Malayalam':'പണം അയയ്ക്കുന്നതിന് മുമ്പ് ഔദ്യോഗിക ഉറവിടങ്ങളിൽ പരിശോധിക്കുക. OTP, PIN, പാസ്‌വേഡ് എന്നിവ പങ്കിടരുത്.'}.get(v.language,'Pause before acting. Verify the entity independently through official SEBI or RBI resources. Never share an OTP, PIN, password, or remote access. If you have already transferred funds, contact your bank immediately and call India’s cyber fraud helpline at 1930. I can help explain general safety steps, but I cannot verify a specific person or provide investment advice.')
+ answer={'Kannada':'ಹಣ ಕಳುಹಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಮೂಲಗಳಿಂದ ಸ್ವತಂತ್ರವಾಗಿ ಪರಿಶೀಲಿಸಿ. OTP, PIN ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.','Hindi':'पैसे भेजने से पहले आधिकारिक स्रोतों से स्वतंत्र रूप से जाँचें। OTP, PIN या पासवर्ड साझा न करें।','Telugu':'డబ్బు పంపే ముందు అధికారిక వనరుల ద్వారా స్వతంత్రంగా ధృవీకరించండి. OTP, PIN లేదా పాస్‌వర్డ్ పంచుకోవద్దు.','Tamil':'பணம் அனுப்பும் முன் அதிகாரப்பூர்வ ஆதாரங்களில் சரிபார்க்கவும். OTP, PIN அல்லது கடவுச்சொல்லைப் பகிர வேண்டாம்.','Malayalam':'പണം അയയ്ക്കുന്നതിന് മുമ്പ് ഔദ്യോഗിക ഉറവിടങ്ങളിൽ പരിശോധിക്കുക. OTP, PIN, പാസ്‌വേഡ് എന്നിവ പങ്കിടരുത്.'}.get(lang,'Pause before acting. Verify the entity independently through official SEBI or RBI resources. Never share an OTP, PIN, password, or remote access. If you have already transferred funds, contact your bank immediately and call India’s cyber fraud helpline at 1930. I can help explain general safety steps, but I cannot verify a specific person or provide investment advice.')
  if not related: answer=NON_RELATED_REPLY
  mode='Groq ('+ai.MODEL+')' if ai.is_configured() else 'Deterministic safety guidance fallback; Groq API key missing'
  if ai.is_configured():
-  try: answer=await ai.chat_with_groq(v.message,v.language)
+  try: answer=await ai.chat_with_groq(v.message,lang)
   except Exception: answer=(NON_RELATED_REPLY if not related else 'Groq is temporarily unavailable. '+answer); mode='Deterministic safety guidance fallback; Groq request failed'
- if answer.strip()!=NON_RELATED_REPLY and any(x in lower for x in ['stock','share','crypto','buy','invest']) and 'cannot recommend' not in answer.lower() and 'cannot recommend' not in answer: answer+=' I cannot recommend specific stocks, funds, or crypto assets.'
+ if answer.strip()!=NON_RELATED_REPLY and any(x in lower for x in ['stock','share','crypto','buy','invest','स्टॉक','शेयर','क्रिप्टो','निवेश','ಹೂಡಿಕೆ','ಶೇರು','ಕ್ರಿಪ್ಟೋ','షేర్','క్రిప్టో','పెట్టుబడి','பங்கு','கிரிப்டோ','முதலீடு','ഓഹരി','ക്രിപ്റ്റോ','നിക്ഷേപം']) and 'cannot recommend' not in answer.lower() and _LOCAL_INVEST_DISCLAIMER[lang].strip() not in answer: answer+=_LOCAL_INVEST_DISCLAIMER[lang]
  c=db()
- if not v.session_id: c.execute('insert into chat_sessions values(?,?,?,?,?,?)',(sid,u,v.message[:48],v.language,now(),now()))
+ if not v.session_id: c.execute('insert into chat_sessions values(?,?,?,?,?,?)',(sid,u,v.message[:48],lang,now(),now()))
  else: c.execute('update chat_sessions set updated_at=? where id=?',(now(),sid))
- c.execute('insert into chat_messages values(?,?,?,?,?,?,?)',(str(uuid.uuid4()),sid,u,'user',v.message,v.language,now())); c.execute('insert into chat_messages values(?,?,?,?,?,?,?)',(str(uuid.uuid4()),sid,u,'assistant',answer,v.language,now())); c.commit(); c.close(); return {'session_id':sid,'reply':answer,'mode':mode}
+ c.execute('insert into chat_messages values(?,?,?,?,?,?,?)',(str(uuid.uuid4()),sid,u,'user',v.message,lang,now())); c.execute('insert into chat_messages values(?,?,?,?,?,?,?)',(str(uuid.uuid4()),sid,u,'assistant',answer,lang,now())); c.commit(); c.close(); return {'session_id':sid,'reply':answer,'language':lang,'mode':mode}
 @app.get('/api/v1/chat/sessions')
 def chat_sessions(authorization:Optional[str]=Header(None)):
  u=current_user(authorization); c=db(); rows=c.execute('select * from chat_sessions where user_id=? order by updated_at desc',(u,)).fetchall(); c.close(); return [dict(r) for r in rows]

@@ -155,7 +155,7 @@ def test_groq_structured_output_uses_chat_completions_and_untrusted_evidence(mon
 def test_groq_failure_uses_rule_fallback(monkeypatch):
     from backend import main
     monkeypatch.setattr(main.ai, 'is_configured', lambda: True)
-    async def fail(_): raise RuntimeError('provider unavailable')
+    async def fail(*args, **kwargs): raise RuntimeError('provider unavailable')
     monkeypatch.setattr(main.ai, 'analyze_with_groq', fail)
     h=register()
     r=client.post('/api/v1/analyze/text',headers=h,json={'text':'Guaranteed returns today. Send OTP now.'})
@@ -210,6 +210,52 @@ def test_health_exposes_groq_provider_configuration(monkeypatch):
     assert h['groq_model']=='openai/gpt-oss-120b'
     assert 'groq' in h and 'groq_model' in h
     assert 'database' in h and 'registry' in h
+
+def test_multilingual_inputs_across_all_listed_languages():
+    h=register()
+    samples = [
+        ('Hindi', 'गारंटीड रिटर्न आज ही! ओटीपी भेजें और पैसे जमा करें।', 'यह निवेश सुरक्षित है या धोखाधड़ी?'),
+        ('Kannada', 'ಖಚಿತ ಲಾಭ ಈಗಲೇ! ಒಟಿಪಿ ಕಳುಹಿಸಿ ಮತ್ತು ಹಣ ಕಳುಹಿಸಿ.', 'ಈ ಹೂಡಿಕೆ ಸುರಕ್ಷಿತವೇ ಅಥವಾ ವಂಚನೆಯೇ?'),
+        ('Telugu', 'హామీ లాభం వెంటనే! ఓటీపీ పంపండి మరియు డబ్బు పంపండి.', 'ఈ పెట్టుబడి సురక్షితమా లేక మోసమా?'),
+        ('Tamil', 'உறுதியான லாபம் உடனே! ஓடிபி அனுப்பவும் பணம் அனுப்பவும்.', 'இந்த முதலீடு பாதுகாப்பானதா அல்லது மோசடியா?'),
+        ('Malayalam', 'ഉറപ്പായ ലാഭം ഉടൻ! ഒടിപി അയയ്ക്കുക പണം അയയ്ക്കുക.', 'ഈ നിക്ഷേപം സുരക്ഷിതമാണോ അതോ തട്ടിപ്പാണോ?'),
+    ]
+    for lang, scam_text, chat_q in samples:
+        r=client.post('/api/v1/analyze/text',headers=h,json={'text':scam_text,'language':lang})
+        assert r.status_code==200, lang
+        data=r.json()
+        assert data['language']==lang
+        assert data['risk_level'] in ('HIGH','CRITICAL'), (lang, data)
+        assert data['detected_red_flags'], lang
+
+        c=client.post('/api/v1/chat/message',headers=h,json={'message':chat_q,'language':lang})
+        assert c.status_code==200, lang
+        assert c.json()['language']==lang
+        assert c.json()['reply']!='It is a non related topic sorry', (lang, c.json())
+
+    # Profile preferred_language surfaces on dashboard summary and unknown languages normalize to English
+    p=client.patch('/api/v1/profile',headers=h,json={'preferred_language':'Kannada'})
+    assert p.status_code==200 and p.json()['preferred_language']=='Kannada'
+    d=client.get('/api/v1/dashboard/summary',headers=h)
+    assert d.status_code==200 and d.json()['preferred_language']=='Kannada'
+
+    unknown=client.patch('/api/v1/profile',headers=h,json={'preferred_language':'Klingon'})
+    assert unknown.status_code==200 and unknown.json()['preferred_language']=='English'
+
+    # File upload accepts language + non-English OCR text
+    import io
+    from PIL import Image
+    buf=io.BytesIO()
+    Image.new('RGB',(100,40),'white').save(buf,format='PNG')
+    fr=client.post(
+        '/api/v1/analyze/file',
+        headers=h,
+        files={'file':('hi.png',buf.getvalue(),'image/png')},
+        data={'language':'Hindi','ocr_text':'गारंटीड रिटर्न आज ही! ओटीपी भेजें।'},
+    )
+    assert fr.status_code==200
+    assert fr.json()['language']=='Hindi'
+    assert fr.json()['risk_level'] in ('HIGH','CRITICAL')
 
 def test_vercel_entrypoint_and_serverless_db_resolution(monkeypatch, tmp_path):
     from main import app as vercel_app

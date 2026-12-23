@@ -350,3 +350,41 @@ def test_localized_fallback_and_romanized_indic_inputs():
     assert c.status_code == 200
     assert c.json()['reply'] != 'It is a non related topic sorry'
 
+    # Short Hindi help/safety queries are accepted in Safety Assistant
+    for msg in ('मदद करें, क्या यह ऐप सुरक्षित है?', 'पैसे वापस कैसे पाएं?'):
+        ch = client.post('/api/v1/chat/message', headers=h, json={'message': msg, 'language': 'Hindi'})
+        assert ch.status_code == 200
+        assert ch.json()['reply'] != 'It is a non related topic sorry'
+
+
+def test_platform_verifier_identifies_fake_investment_links():
+    h = register()
+    # Brand impersonation + high-risk TLD
+    r1 = client.post('/api/v1/verify/platform', headers=h, json={'name': 'Zerodha VIP', 'url': 'https://zerodha-vip-trade.xyz/login'})
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1['risk_level'] in ('HIGH', 'CRITICAL')
+    assert 'likely fake' in d1['status'].lower()
+    assert any('impersonation' in x.lower() for x in d1['risk_indicators'])
+
+    # Raw IP + APK download + no HTTPS
+    r2 = client.post('/api/v1/verify/platform', headers=h, json={'name': 'Trade App', 'url': 'http://192.168.1.50/app/vip-trade.apk'})
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2['risk_level'] == 'CRITICAL'
+    assert any('ip address' in x.lower() for x in d2['risk_indicators'])
+    assert any('apk' in x.lower() for x in d2['risk_indicators'])
+
+    # URL shortener + scam keyword
+    r3 = client.post('/api/v1/verify/platform', headers=h, json={'name': 'Profit Club', 'url': 'https://bit.ly/daily-profit-vip'})
+    assert r3.status_code == 200
+    assert r3.json()['risk_level'] in ('HIGH', 'CRITICAL')
+    assert any('shortener' in x.lower() for x in r3.json()['risk_indicators'])
+
+    # Official domain is not falsely flagged as brand impersonation
+    r4 = client.post('/api/v1/verify/platform', headers=h, json={'name': 'Zerodha', 'url': 'https://zerodha.com'})
+    assert r4.status_code == 200
+    assert not any('impersonation' in x.lower() for x in r4.json()['risk_indicators'])
+    assert r4.json()['registry_connected'] is False
+
+

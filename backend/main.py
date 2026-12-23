@@ -266,23 +266,94 @@ def delete_analysis(rid:str,authorization:Optional[str]=Header(None)):
  u=current_user(authorization); c=db(); n=c.execute('delete from analysis_reports where id=? and user_id=?',(rid,u)).rowcount; c.commit(); c.close();
  if not n: raise HTTPException(404,'Report not found.')
  return {'ok':True}
-@app.post('/api/v1/verify/platform')
-def verify(v:Verify,authorization:Optional[str]=Header(None)):
- u=current_user(authorization); raw=v.url.strip(); url=raw if '://' in raw else 'https://'+raw
+_HIGH_RISK_TLDS={'xyz','top','click','work','zip','mov','tk','ml','ga','cf','gq','vip','icu','buzz','live','online','site','shop','club','fun','win','bid','loan','trade','finance','cfd','forex','cc','ws','cam','rest','sbs','info','biz'}
+_SHORTENER_HOSTS={'bit.ly','tinyurl.com','t.co','rb.gy','cutt.ly','is.gd','shorturl.at','ow.ly','t.me','wa.me','chat.whatsapp.com','telegram.me','goo.gl'}
+_FREE_HOSTING_SUFFIXES=('ngrok.io','ngrok-free.app','trycloudflare.com','herokuapp.com','onrender.com','github.io','blogspot.com','wordpress.com','wixsite.com','weebly.com','duckdns.org','firebaseapp.com','web.app','000webhostapp.com','netlify.app','vercel.app','pages.dev')
+_OFFICIAL_BRAND_DOMAINS={
+ 'sebi':('sebi.gov.in',),
+ 'rbi':('rbi.org.in',),
+ 'nse':('nseindia.com',),
+ 'bse':('bseindia.com',),
+ 'zerodha':('zerodha.com',),
+ 'kite':('zerodha.com',),
+ 'groww':('groww.in',),
+ 'upstox':('upstox.com',),
+ 'angelone':('angelone.in',),
+ 'angelbroking':('angelone.in','angelbroking.com'),
+ 'icicidirect':('icicidirect.com',),
+ 'hdfcsec':('hdfcsec.com',),
+ 'sharekhan':('sharekhan.com',),
+ 'motilal':('motilaloswal.com',),
+ '5paisa':('5paisa.com',),
+ 'paytm':('paytm.com','paytmmoney.com'),
+ 'phonepe':('phonepe.com',),
+ 'sbi':('sbi.co.in','onlinesbi.sbi'),
+ 'hdfc':('hdfcbank.com',),
+ 'icici':('icicibank.com',),
+ 'axis':('axisbank.com',),
+ 'kotak':('kotak.com','kotaksecurities.com'),
+ 'wazirx':('wazirx.com',),
+ 'coindcx':('coindcx.com',),
+ 'binance':('binance.com',),
+ 'coinbase':('coinbase.com',),
+}
+_SCAM_LINK_KEYWORDS=('guaranteed','double-money','vip-signal','profit-club','forex-vip','crypto-bonus','wealth-club','quick-return','daily-profit','passive-income','kyc-update','claim-bonus','recovery-fund','trading-vip','earn-daily','instant-profit')
+
+def _host_matches_domain(host:str,domain:str)->bool:
+ return host==domain or host.endswith('.'+domain)
+
+def _analyze_platform_url(raw_url:str,registration_id:str=''):
+ raw=raw_url.strip()
+ url=raw if '://' in raw else 'https://'+raw
  try:
-  parsed=urllib.parse.urlparse(url); host=(parsed.hostname or '').encode('idna').decode('ascii').lower()
+  parsed=urllib.parse.urlparse(url)
+  host=(parsed.hostname or '').encode('idna').decode('ascii').lower()
   if not host or '.' not in host: raise ValueError()
- except Exception: raise HTTPException(422,'Enter a valid website domain.')
- https=parsed.scheme=='https'; tls={}; indicators=[]
- if not https: indicators.append('Website URL does not use HTTPS.')
- if host.split('.')[-1] in {'xyz','top','click','work','zip','mov'}: indicators.append('Domain uses a higher-risk top-level domain.')
- if host.startswith('xn--') or '.xn--' in host: indicators.append('Internationalized domain: check for lookalike characters.')
+ except Exception:
+  raise HTTPException(422,'Enter a valid website domain.')
+ https=parsed.scheme=='https'; tls={}; indicators=[]; severe=0
+ if not https: indicators.append('Website URL does not use HTTPS.'); severe+=1
+ if '@' in (parsed.netloc or ''): indicators.append('URL contains "@" userinfo, a common phishing trick to disguise the real destination.'); severe+=2
+ if parsed.port not in (None,80,443): indicators.append(f'URL uses a non-standard port ({parsed.port}).'); severe+=1
+ try:
+  import ipaddress
+  ipaddress.ip_address(host)
+  indicators.append('URL points directly to a raw IP address instead of a registered company domain.'); severe+=2
+ except ValueError:
+  pass
+ tld=host.split('.')[-1]
+ if tld in _HIGH_RISK_TLDS: indicators.append(f'Domain uses a higher-risk or frequently abused top-level domain (.{tld}).'); severe+=1
+ if host.startswith('xn--') or '.xn--' in host: indicators.append('Internationalized domain (punycode): check carefully for lookalike characters.'); severe+=2
+ if any(_host_matches_domain(host,s) for s in _SHORTENER_HOSTS): indicators.append('Link uses a URL shortener or messaging invite that hides the final destination.'); severe+=2
+ if any(_host_matches_domain(host,s) for s in _FREE_HOSTING_SUFFIXES): indicators.append('Platform is hosted on a free/temporary or tunnel domain rather than an established corporate domain.'); severe+=2
+ if host.count('-')>=3 or host.count('.')>=3: indicators.append('Domain has excessive hyphens or nested subdomains, a common pattern in cloned sites.'); severe+=1
+ compact_host=re.sub(r'[^a-z0-9]','',host)
+ for brand,officials in _OFFICIAL_BRAND_DOMAINS.items():
+  if any(_host_matches_domain(host,d) for d in officials): continue
+  if brand in compact_host:
+   indicators.append(f'Domain contains "{brand}" but is not an official {brand.upper()} domain ({", ".join(officials)}). Possible brand impersonation.'); severe+=2
+   break
+ full_lower=(host+(parsed.path or '')+(parsed.query or '')).lower()
+ if parsed.path.lower().endswith('.apk'): indicators.append('Link points directly to an Android APK download; unregulated trading APKs are a major fraud vector.'); severe+=2
+ hit_kw=next((k for k in _SCAM_LINK_KEYWORDS if k in full_lower),None)
+ if hit_kw: indicators.append(f'URL contains deceptive investment/urgency phrasing ("{hit_kw}").'); severe+=1
+ reg=(registration_id or '').strip().upper()
+ if reg and not re.match(r'^IN[A-Z]\d{6,12}$',reg): indicators.append('Provided registration ID does not match standard SEBI intermediary format (e.g., INZ000xxxxxx); verify directly on SEBI.'); severe+=1
  try:
   ctx=ssl.create_default_context(); sock=socket.create_connection((host,443),timeout=3); ss=ctx.wrap_socket(sock,server_hostname=host); cert=ss.getpeercert(); tls={'issuer':dict(x[0] for x in cert.get('issuer',[])).get('organizationName','Unknown issuer'),'expires':cert.get('notAfter'),'valid':True}; ss.close()
- except Exception as e: tls={'check':'Unavailable','detail':type(e).__name__}; indicators.append('Live TLS certificate check could not be completed.')
- status='Potential warning signs' if indicators else 'Unable to establish legitimacy'; rid=str(uuid.uuid4()); steps=['Verify the legal entity and registration directly using SEBI or RBI official directories.','HTTPS only encrypts traffic; it does not establish regulatory registration.']
+ except Exception as e:
+  tls={'check':'Unavailable','detail':type(e).__name__}; indicators.append('Live TLS certificate check could not be completed.')
+ risk_level='CRITICAL' if severe>=4 else 'HIGH' if severe>=2 else 'MEDIUM' if indicators else 'LOW'
+ status='High risk — likely fake or suspicious platform link' if severe>=2 else ('Potential warning signs' if indicators else 'Unable to establish legitimacy')
+ return url,host,https,tls,indicators,status,risk_level
+
+@app.post('/api/v1/verify/platform')
+def verify(v:Verify,authorization:Optional[str]=Header(None)):
+ u=current_user(authorization)
+ url,host,https,tls,indicators,status,risk_level=_analyze_platform_url(v.url,v.registration_id)
+ rid=str(uuid.uuid4()); steps=['Verify the legal entity and registration directly using SEBI or RBI official directories.','HTTPS only encrypts traffic; it does not establish regulatory registration.','Never install sideloaded APK files or log into trading portals sent via Telegram/WhatsApp.']
  c=db(); c.execute('insert into platform_verifications values(?,?,?,?,?,?,?,?,?,?,?,?,?)',(rid,u,v.name,url,host,v.registration_id,int(https),json.dumps(tls),status,json.dumps(indicators),json.dumps(['SEBI official directory','RBI official directory']),json.dumps(steps),now())); c.commit(); c.close(); activity(u,'verify','Platform domain checked',host)
- return {'id':rid,'platform_name':v.name,'domain':host,'https_valid':https,'tls_details':tls,'status':status,'risk_indicators':indicators,'registry_connected':False,'verification_sources':['https://www.sebi.gov.in/','https://www.rbi.org.in/'],'recommended_steps':steps}
+ return {'id':rid,'platform_name':v.name,'domain':host,'https_valid':https,'tls_details':tls,'status':status,'risk_level':risk_level,'risk_indicators':indicators,'registry_connected':False,'verification_sources':['https://www.sebi.gov.in/','https://www.rbi.org.in/'],'recommended_steps':steps}
 @app.get('/api/v1/verify/history')
 def verify_history(authorization:Optional[str]=Header(None)):
  u=current_user(authorization); c=db(); x=c.execute('select * from platform_verifications where user_id=? order by created_at desc limit 20',(u,)).fetchall(); c.close(); return [dict(i) for i in x]
@@ -321,15 +392,15 @@ NON_RELATED_REPLY='It is a non related topic sorry'
 SAFETY_TOPIC_PATTERN=re.compile(r'\b(scam|fraud|safe|safety|invest|investment|investor|stock|stocks|share|shares|crypto|bitcoin|trading|broker|advisor|adviser|platform|app|apk|link|url|domain|website|phishing|vishing|impersonat|ponzi|pyramid|mlm|pump|dump|sebi|rbi|sachet|scores|cyber|cybercrime|1930|police|bank|upi|qr|payment|transfer|deposit|withdraw|withdrawal|refund|otp|pin|cvv|password|credential|anydesk|screen.?share|remote|telegram|whatsapp|guaranteed|returns|profit|bonus|verify|verification|report|evidence|scamshield)\b',re.I)
 _INDIC_SAFETY_KEYWORDS=(
  # Hindi & Hinglish
- 'धोखा','धोखाधड़ी','स्कैम','निवेश','सुरक्षित','सुरक्षा','शेयर','क्रिप्टो','ब्रोकर','सलाहकार','ओटीपी','पिन','पासवर्ड','यूपीआई','भुगतान','बैंक','सेबी','आरबीआई','साइबर','पैसे','पैसा','खाता','लिंक','ऐप','गारंटी','रिटर्न','लाभ','जांच','शिकायत','ट्रेडिंग','फर्जी','नकली','रकम','बोनस','रिफंड','निकासी','पुलिस','हेल्पलाइन','dhokha','nivesh','farzi','nakli','surakshit','paise','khata',
+ 'धोखा','धोखाधड़ी','स्कैम','निवेश','सुरक्षित','सुरक्षा','शेयर','क्रिप्टो','ब्रोकर','सलाहकार','ओटीपी','पिन','पासवर्ड','यूपीआई','भुगतान','बैंक','सेबी','आरबीआई','साइबर','पैसे','पैसा','खाता','लिंक','ऐप','गारंटी','रिटर्न','लाभ','जांच','शिकायत','ट्रेडिंग','फर्जी','नकली','रकम','बोनस','रिफंड','निकासी','पुलिस','हेल्पलाइन','मदद','सहायता','वापस','संदेश','मैसेज','व्हाट्सएप','नमस्ते','सावधान','बचें','dhokha','nivesh','farzi','nakli','surakshit','paise','khata','madad','namaste',
  # Kannada & Kanglish
- 'ವಂಚನೆ','ಸ್ಕ್ಯಾಮ್','ಹೂಡಿಕೆ','ಸುರಕ್ಷಿತ','ಸುರಕ್ಷತೆ','ಶೇರು','ಕ್ರಿಪ್ಟೋ','ಬ್ರೋಕರ್','ಸಲಹೆಗಾರ','ಒಟಿಪಿ','ಪಿನ್','ಪಾಸ್‌ವರ್ಡ್','ಯುಪಿಐ','ಪಾವತಿ','ಬ್ಯಾಂಕ್','ಸೆಬಿ','ಆರ್‌ಬಿಐ','ಸೈಬರ್','ಹಣ','ಖಾತೆ','ಲಿಂಕ್','ಆ್ಯಪ್','ಖಚಿತ','ಲಾಭ','ಪರಿಶೀಲನೆ','ದೂರು','ಟ್ರೇಡಿಂಗ್','ನಕಲಿ','ಪೊಲೀಸ್','ಮರುಪಾವತಿ','vanchane','hudike','hana',
+ 'ವಂಚನೆ','ಸ್ಕ್ಯಾಮ್','ಹೂಡಿಕೆ','ಸುರಕ್ಷಿತ','ಸುರಕ್ಷತೆ','ಶೇರು','ಕ್ರಿಪ್ಟೋ','ಬ್ರೋಕರ್','ಸಲಹೆಗಾರ','ಒಟಿಪಿ','ಪಿನ್','ಪಾಸ್‌ವರ್ಡ್','ಯುಪಿಐ','ಪಾವತಿ','ಬ್ಯಾಂಕ್','ಸೆಬಿ','ಆರ್‌ಬಿಐ','ಸೈಬರ್','ಹಣ','ಖಾತೆ','ಲಿಂಕ್','ಆ್ಯಪ್','ಖಚಿತ','ಲಾಭ','ಪರಿಶೀಲನೆ','ದೂರು','ಟ್ರೇಡಿಂಗ್','ನಕಲಿ','ಪೊಲೀಸ್','ಮರುಪಾವತಿ','ಸಹಾಯ','ಸಂದೇಶ','ವಾಪಸ್','ನಮಸ್ಕಾರ','vanchane','hudike','hana','sahaya','namaskara',
  # Telugu & Tenglish
- 'మోసం','స్కామ్','పెట్టుబడి','సురక్షిత','భద్రత','షేర్','క్రిప్టో','బ్రోకర్','సలహాదారు','ఓటీపీ','పిన్','పాస్‌వర్డ్','యూపీఐ','చెల్లింపు','బ్యాంక్','సెబీ','ఆర్బీఐ','సైబర్','డబ్బు','ఖాతా','లింక్','యాప్','హామీ','లాభం','ధృవీకరణ','ఫిర్యాదు','ట్రేడింగ్','నకిలీ','పోలీసు','mosam','pettubadi','dabbu',
+ 'మోసం','స్కామ్','పెట్టుబడి','సురక్షిత','భద్రత','షేర్','క్రిప్టో','బ్రోకర్','సలహాదారు','ఓటీపీ','పిన్','పాస్‌వర్డ్','యూపీఐ','చెల్లింపు','బ్యాంక్','సెబీ','ఆర్బీఐ','సైబర్','డబ్బు','ఖాతా','లింక్','యాప్','హామీ','లాభం','ధృవీకరణ','ఫిర్యాదు','ట్రేడింగ్','నకిలీ','పోలీసు','సహాయం','సందేశం','వాపస్','నమస్కారం','mosam','pettubadi','dabbu','sahayam','namaskaram',
  # Tamil & Tanglish
- 'மோசடி','ஸ்கேம்','முதலீடு','பாதுகாப்பு','பாதுகாப்பான','பங்கு','கிரிப்டோ','தரகர்','ஆலோசகர்','ஓடிபி','பின்','கடவுச்சொல்','யூபிஐ','பணம்','வங்கி','செபி','ஆர்பிஐ','சைபர்','கணக்கு','இணைப்பு','செயலி','உறுதி','லாபம்','சரிபார்ப்பு','புகார்','வர்த்தகம்','போலி','காவல்துறை','mosadi','panam','muthaleedu',
+ 'மோசடி','ஸ்கேம்','முதலீடு','பாதுகாப்பு','பாதுகாப்பான','பங்கு','கிரிப்டோ','தரகர்','ஆலோசகர்','ஓடிபி','பின்','கடவுச்சொல்','யூபிஐ','பணம்','வங்கி','செபி','ஆர்பிஐ','சைபர்','கணக்கு','இணைப்பு','செயலி','உறுதி','லாபம்','சரிபார்ப்பு','புகார்','வர்த்தகம்','போலி','காவல்துறை','உதவி','செய்தி','வணக்கம்','mosadi','panam','muthaleedu','uthavi','vanakkam',
  # Malayalam & Manglish
- 'തട്ടിപ്പ്','സ്കാം','നിക്ഷേപം','സുരക്ഷിത','സുരക്ഷ','ഓഹരി','ക്രിപ്റ്റോ','ബ്രോക്കർ','ഉപദേഷ്ടാവ്','ഒടിപി','പിൻ','പാസ്‌വേഡ്','യുപിഐ','പണം','ബാങ്ക്','സെബി','ആർബിഐ','സൈബർ','അക്കൗണ്ട്','ലിങ്ക്','ആപ്പ്','ഉറപ്പായ','ലാഭം','പരിശോധന','പരാതി','ട്രേഡിംഗ്','വ്യാജ','പോലീസ്','thattippu','nivesham',
+ 'തട്ടിപ്പ്','സ്കാം','നിക്ഷേപം','സുരക്ഷിത','സുരക്ഷ','ഓഹരി','ക്രിപ്റ്റോ','ബ്രോക്കർ','ഉപദേഷ്ടാവ്','ഒടിപി','പിൻ','പാസ്‌വേഡ്','യുപിഐ','പണം','ബാങ്ക്','സെബി','ആർബിഐ','സൈബർ','അക്കൗണ്ട്','ലിങ്ക്','ആപ്പ്','ഉറപ്പായ','ലാഭം','പരിശോധന','പരാതി','ട്രേഡിംഗ്','വ്യാജ','പോലീസ്','സഹായം','സന്ദേശം','നമസ്കാരം','thattippu','nivesham','sahayam','namaskaram',
 )
 def is_related_safety_topic(message:str)->bool:
  text=message or ''
